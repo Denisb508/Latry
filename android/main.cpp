@@ -33,6 +33,10 @@ int main(int argc, char *argv[])
 #if defined(Q_OS_ANDROID)
     qputenv("ANDROID_OPENSSL_SUFFIX", "_3");
 
+    // OB508 DEV14-A: QML native crash diagnostic
+    qputenv("QV4_FORCE_INTERPRETER", "1");
+
+
     // VoIP-specific Qt Android environment variables
     qputenv("QT_ANDROID_NO_EXIT_CALL", "1");  // Prevent crashes with background threads
     qputenv("QT_ANDROID_BACKGROUND_ACTIONS_QUEUE_SIZE", "50");  // Limit UI queue for VoIP
