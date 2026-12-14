@@ -50,7 +50,7 @@ Page {
     property var frnTalkers: ({})
     property var portalSourceStates: ({})
     // Keep concurrent Portal requests bounded so responses cannot flood the audio/UI event loop.
-    property var portalSourceFetchStartedAt: ({})
+    property var portalSourceFetchStartedAt: []
     property string activityUsersTitle: ""
     property string activityUsersSource: ""
     property string activityUsersRoom: ""
@@ -122,12 +122,18 @@ Page {
 
             const key = code.toUpperCase()
             const now = Date.now()
-            const startedAt = Number(page.portalSourceFetchStartedAt[key] || 0)
+            const entry = page.portalSourceFetchStartedAt.find(
+                function(item) { return item.key === key })
+            const startedAt = entry ? Number(entry.startedAt) : 0
             // One request per source at a time; retry if an earlier request gets stuck.
             if (startedAt > 0 && now - startedAt < 12000)
                 continue
 
-            page.portalSourceFetchStartedAt[key] = now
+            // OB508 DEV15: replace request state without dynamic member writes.
+            page.portalSourceFetchStartedAt =
+                page.portalSourceFetchStartedAt.filter(
+                    function(item) { return item.key !== key })
+                .concat([{ key: key, startedAt: now }])
             page.reflectorClient.refreshPortalSource(code, endpoint)
         }
     }
@@ -1291,7 +1297,9 @@ Page {
 
         function onPortalSourceFetchFinished(code, success, data, error) {
             const key = String(code || "").trim().toUpperCase()
-            delete page.portalSourceFetchStartedAt[key]
+            page.portalSourceFetchStartedAt =
+                page.portalSourceFetchStartedAt.filter(
+                    function(item) { return item.key !== key })
             page.cachePortalSourceResult(code, success, data, error)
         }
 
