@@ -97,6 +97,7 @@ private slots:
 
 private:
     friend class AudioEngineTest;
+    friend class ReflectorClientTest;
 
     void initializeAudioComponents();
     void cleanupAudio();

@@ -55,9 +55,10 @@ bool ReflectorClient::resolveReconnectContext(ReconnectContext &context)
 
 void ReflectorClient::transitionToDisconnectedState(const QString &status, bool preserveReconnectContext)
 {
+    const bool digitalWasActive = m_digitalTxActive;
     const bool transmitWasActive = m_pttActive || m_pttReleasePending || m_txStopPending;
 #if defined(Q_OS_ANDROID)
-    if (!preserveReconnectContext) {
+    if (!preserveReconnectContext || digitalWasActive) {
         m_resumeAndroidPttAfterReconnect = false;
     } else if (transmitWasActive) {
         m_resumeAndroidPttAfterReconnect = true;
@@ -163,6 +164,9 @@ void ReflectorClient::transitionToDisconnectedState(const QString &status, bool 
     updateServiceTransmitState(false);
 #endif
     updateTxTimeoutWarningState();
+
+    if (digitalWasActive)
+        finishDigitalTxState(false);
 }
 
 void ReflectorClient::resetReconnectBackoff()

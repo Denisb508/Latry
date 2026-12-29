@@ -2,6 +2,7 @@
 
 #include "ReflectorClient.h"
 #include "ReflectorProtocol.h"
+#include "DigitalModeAx25.h"
 
 #include <QCryptographicHash>
 #include <QDataStream>
@@ -82,6 +83,10 @@ private slots:
     void txTimeoutWarningFeedbackWaitsForTimerTick();
     void txTimeoutWarningFeedbackResetsWhenTransmissionStops();
     void pttHangTimeDefaultsTo100Ms();
+    void digitalTxSendsUdpFramesAndFlush();
+    void digitalTxSstvCancellation();
+    void digitalTxDisconnectCancelsTransmission();
+
     void pttHangTimeNormalizesConfiguredValues();
 #if defined(Q_OS_ANDROID)
     void androidHardwarePttReleaseCancelsPendingPermissionRetry();
@@ -130,6 +135,8 @@ private slots:
 
 private:
     FakeTcpSocket *installFakeTcpSocket(ReflectorClient &client);
+    bool setupDigitalLoopback(ReflectorClient& client, QUdpSocket& sink);
+
     QByteArray framedPayload(const QByteArray &payload) const;
     QByteArray decodeSingleOutgoingPayload(FakeTcpSocket *socket) const;
     void feedIncomingPayload(ReflectorClient &client, FakeTcpSocket *socket, const QByteArray &payload);
@@ -1259,6 +1266,164 @@ void ReflectorClientTest::audioThreadWaitHasBoundedTimeout()
 
     // Restore original thread pointer so the destructor doesn't double-free.
     client.m_audioThread = originalThread;
+}
+
+
+bool ReflectorClientTest::setupDigitalLoopback(
+    ReflectorClient& client, QUdpSocket& sink)
+{
+    installFakeTcpSocket(client);
+
+    if (!sink.bind(QHostAddress(QHostAddress::LocalHost), quint16(0)))
+        return false;
+
+    if (!client.m_udpSocket->bind(
+            QHostAddress(QHostAddress::LocalHost), quint16(0)))
+        return false;
+
+    client.m_port = sink.localPort();
+    client.m_clientId = 123;
+    client.m_udpSequence = 0;
+    client.m_state = ReflectorClient::Connected;
+    client.m_talkgroup = 32799;
+    client.m_audioReady = true;
+
+    return QMetaObject::invokeMethod(
+        client.m_audioEngine,
+        [&client]() {
+            client.m_audioEngine->m_audioReady = true;
+        },
+        Qt::BlockingQueuedConnection);
+}
+
+void ReflectorClientTest::digitalTxSendsUdpFramesAndFlush()
+{
+    ReflectorClient client;
+    QUdpSocket sink;
+
+    QVERIFY(setupDigitalLoopback(client, sink));
+
+    QSignalSpy completed(
+        &client, &ReflectorClient::digitalTxCompleted);
+
+    client.m_isReceivingAudio = true;
+    QVERIFY(!client.sendAx25Packet("N0CALL", 0, "APRS", 0, ">TEST"));
+    client.m_isReceivingAudio = false;
+
+    QVERIFY(client.sendAx25Packet("N0CALL", 0, "APRS", 0, ">TEST"));
+    QVERIFY(client.digitalTxActive());
+    QVERIFY(client.pttActive());
+
+    QVERIFY(!client.sendAx25Packet("N0CALL", 0, "APRS", 0, ">SECOND"));
+
+    client.selectTalkgroup(32798);
+    QCOMPARE(client.selectedTalkgroup(), quint32(32799));
+
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+
+    QVERIFY(completed.at(0).at(0).toBool());
+    QVERIFY(!client.digitalTxActive());
+    QVERIFY(!client.pttActive());
+
+    QTRY_VERIFY(sink.hasPendingDatagrams());
+
+    int audioPackets = 0;
+    int flushPackets = 0;
+    quint16 expectedSequence = 0;
+
+    while (sink.hasPendingDatagrams()) {
+        QByteArray data(sink.pendingDatagramSize(), Qt::Uninitialized);
+
+        QCOMPARE(sink.readDatagram(data.data(), data.size()),
+                 qint64(data.size()));
+
+        QDataStream in(data);
+        in.setByteOrder(QDataStream::BigEndian);
+
+        quint16 type, id, sequence;
+        in >> type >> id >> sequence;
+
+        QCOMPARE(id, quint16(123));
+        QCOMPARE(sequence, expectedSequence++);
+
+        if (type == quint16(Svxlink::UdpMsgType::UDP_AUDIO)) {
+            QCOMPARE(flushPackets, 0);
+
+            quint16 length;
+            in >> length;
+
+            QCOMPARE(data.size(), qsizetype(8 + length));
+            QVERIFY(length > 0);
+            ++audioPackets;
+
+        } else if (type == quint16(Svxlink::UdpMsgType::UDP_FLUSH_SAMPLES)) {
+            ++flushPackets;
+
+        } else {
+            QFAIL("Unexpected UDP packet type");
+        }
+    }
+
+    auto pcm = LatryDigital::encodeAx25Afsk1200(
+        {"N0CALL", 0}, {"APRS", 0}, ">TEST");
+
+    QCOMPARE(audioPackets, int((pcm.size() + 8000 + 319) / 320));
+    QCOMPARE(flushPackets, 1);
+
+    client.prepareForShutdown();
+}
+
+void ReflectorClientTest::digitalTxSstvCancellation()
+{
+    ReflectorClient client;
+    QUdpSocket sink;
+
+    QVERIFY(setupDigitalLoopback(client, sink));
+
+    QSignalSpy completed(
+        &client, &ReflectorClient::digitalTxCompleted);
+
+    QVERIFY(!client.sendRobot36(QByteArray(20, char(128))));
+
+    QVERIFY(client.sendRobot36(
+        QByteArray(320*240*3, char(128))));
+
+    QVERIFY(client.digitalTxActive());
+    QTRY_VERIFY(sink.hasPendingDatagrams());
+
+    client.pttReleased();
+
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 2000);
+
+    QVERIFY(!completed.at(0).at(0).toBool());
+    QVERIFY(!client.digitalTxActive());
+    QVERIFY(!client.pttActive());
+
+    client.prepareForShutdown();
+}
+
+void ReflectorClientTest::digitalTxDisconnectCancelsTransmission()
+{
+    ReflectorClient client;
+    QUdpSocket sink;
+
+    QVERIFY(setupDigitalLoopback(client, sink));
+
+    QSignalSpy completed(
+        &client, &ReflectorClient::digitalTxCompleted);
+
+    QVERIFY(client.sendRobot36(
+        QByteArray(320*240*3, char(128))));
+
+    client.transitionToDisconnectedState(
+        QStringLiteral("Digital test disconnect"), true);
+
+    QCOMPARE(completed.count(), 1);
+    QVERIFY(!completed.at(0).at(0).toBool());
+    QVERIFY(!client.digitalTxActive());
+    QVERIFY(!client.pttActive());
+
+    client.prepareForShutdown();
 }
 
 QTEST_GUILESS_MAIN(ReflectorClientTest)

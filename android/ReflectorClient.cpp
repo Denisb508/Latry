@@ -491,6 +491,19 @@ void ReflectorClient::prepareForShutdown()
         return;
     m_shutdownComplete = true;
 
+    if (m_digitalTxActive) {
+        sendTxFlushSamples();
+
+        if (m_pttActive) {
+            m_pttActive = false;
+            emit pttActiveChanged();
+        }
+
+        m_txStopPending = false;
+        finishDigitalTxState(false);
+    }
+
+
     qInfo() << "ReflectorClient::prepareForShutdown - cleaning up while event loop is alive";
 
 #if defined(Q_OS_ANDROID)
@@ -4826,6 +4839,11 @@ bool ReflectorClient::shouldHandleTalkerStart(quint32 talkgroup)
 
 bool ReflectorClient::selectTalkgroupInternal(quint32 talkgroup, TalkgroupSelectionOrigin origin)
 {
+    if (m_digitalTxActive && talkgroup != m_talkgroup) {
+        qWarning() << "TG change blocked during digital TX";
+        return false;
+    }
+
     const bool talkgroupChanged = (m_talkgroup != talkgroup);
     const bool manualSelection = (origin == TalkgroupSelectionOrigin::Manual
                                   || origin == TalkgroupSelectionOrigin::TxDefaultActivation);
@@ -4977,6 +4995,8 @@ void ReflectorClient::initializeAudioEngine()
 
     connect(m_audioEngine, &AudioEngine::audioDataEncoded, this, &ReflectorClient::onAudioDataEncoded);
     connect(m_audioEngine, &AudioEngine::txDrainComplete, this, &ReflectorClient::onTxDrainComplete);
+    connect(m_audioEngine, &AudioEngine::digitalTxFinished,
+            this, &ReflectorClient::onDigitalTxFinished);
     connect(m_audioEngine, &AudioEngine::audioSetupFinished, this, &ReflectorClient::onAudioSetupFinished);
     connect(m_audioEngine, &AudioEngine::rxMeterLevelsChanged, this,
             [this](float level, float peakLevel) {

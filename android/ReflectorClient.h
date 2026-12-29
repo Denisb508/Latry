@@ -43,6 +43,7 @@ class ReflectorClient : public QObject
     Q_OBJECT
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
     Q_PROPERTY(bool pttActive READ pttActive NOTIFY pttActiveChanged)
+    Q_PROPERTY(bool digitalTxActive READ digitalTxActive NOTIFY digitalTxActiveChanged)
     Q_PROPERTY(QString currentTalker READ currentTalker NOTIFY currentTalkerChanged)
     Q_PROPERTY(QString currentTalkerName READ currentTalkerName NOTIFY currentTalkerNameChanged)
     Q_PROPERTY(QStringList connectedNodes READ connectedNodes NOTIFY connectedNodesChanged)
@@ -112,6 +113,14 @@ public:
 
     QString connectionStatus() const;
     bool pttActive() const;
+    bool digitalTxActive() const { return m_digitalTxActive; }
+
+    Q_INVOKABLE bool sendAx25Packet(
+        const QString& source, int sourceSsid,
+        const QString& destination, int destinationSsid,
+        const QString& information);
+
+    Q_INVOKABLE bool sendRobot36(const QByteArray& rgb);
     QString currentTalker() const;
     QString currentTalkerName() const;
     QStringList connectedNodes() const { return m_connectedNodes; }
@@ -288,6 +297,12 @@ private:
     friend class ReflectorClientTest;
 
     void startTransmission();
+
+    bool canStartDigitalTransmission() const;
+    bool startDigitalTransmission(
+        LatryDigital::Mode mode, std::vector<float> pcm);
+    void onDigitalTxFinished(bool success);
+    void finishDigitalTxState(bool success);
     void cancelPendingPttRelease();
     void beginImmediatePttRelease();
     void stopTransmissionCaptureForDisconnect();
@@ -304,6 +319,8 @@ private:
 signals:
     void connectionStatusChanged();
     void pttActiveChanged();
+    void digitalTxActiveChanged();
+    void digitalTxCompleted(bool success);
     void currentTalkerChanged();
     void currentTalkerNameChanged();
     void txTimeStringChanged();
@@ -581,6 +598,8 @@ private:
     State m_state = Disconnected;
     QString m_connectionStatus = "Disconnected";
     bool m_pttActive = false;
+    bool m_digitalTxActive = false;
+    bool m_digitalTxSucceeded = false;
     bool m_txStopPending = false;
     bool m_audioReady = false;
 

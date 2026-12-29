@@ -153,8 +153,9 @@ void ReflectorClient::onHeartbeatTimer()
 
 void ReflectorClient::onAudioDataEncoded(const QByteArray &encodedData)
 {
-    if (!m_pttActive) {
-        qDebug() << "ReflectorClient::onAudioDataEncoded - PTT not active, ignoring encoded data";
+    if (m_shutdownComplete || !m_pttActive ||
+        (m_digitalTxActive && m_txStopPending)) {
+        qDebug() << "Encoded TX frame ignored: inactive or stopping";
         return;
     }
 

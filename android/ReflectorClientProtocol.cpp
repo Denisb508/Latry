@@ -483,6 +483,11 @@ void ReflectorClient::onTcpReadyRead()
             payloadStream >> newTalkgroup;
 
             qDebug() << "QSY requested to talkgroup:" << newTalkgroup;
+            if (m_digitalTxActive && newTalkgroup != m_talkgroup) {
+                qWarning() << "QSY blocked during digital TX";
+                break;
+            }
+
             selectTalkgroupInternal(newTalkgroup, TalkgroupSelectionOrigin::RequestQsy);
             emit qsyRequested(newTalkgroup);
             break;

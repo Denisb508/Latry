@@ -19,6 +19,7 @@ set(LATRY_CORE_SOURCES
     ReflectorClientProtocol.cpp
     ReflectorClientUdp.cpp
     ReflectorClientPtt.cpp
+    ReflectorClientDigital.cpp
     ReflectorClientRecovery.cpp
     ReflectorClientJni.cpp
     AudioEngine.cpp

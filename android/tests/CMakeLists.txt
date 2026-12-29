@@ -60,6 +60,7 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/ReflectorClientProtocol.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientUdp.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientPtt.cpp
+    ${CMAKE_SOURCE_DIR}/ReflectorClientDigital.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientRecovery.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineRecording.cpp

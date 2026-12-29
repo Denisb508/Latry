@@ -45,6 +45,9 @@ void ReflectorClient::togglePtt()
 
 void ReflectorClient::pttPressed()
 {
+    if (m_digitalTxActive)
+        return;
+
     if (m_pttReleasePending) {
         cancelPendingPttRelease();
         qInfo() << "PTT press cancelled pending hangtime release.";
@@ -65,6 +68,9 @@ void ReflectorClient::pttPressed()
 
 void ReflectorClient::startTransmission()
 {
+    if (m_digitalTxActive)
+        return;
+
 #if defined(Q_OS_ANDROID)
     if (!hasAuthorizedRecordAudioPermission()) {
         qDebug() << "PTT pressed but RECORD_AUDIO permission not granted, requesting permission";
@@ -140,6 +146,11 @@ void ReflectorClient::startTransmission()
 
 void ReflectorClient::pttReleased()
 {
+    if (m_digitalTxActive) {
+        forcePttRelease();
+        return;
+    }
+
 #if defined(Q_OS_ANDROID)
     m_resumeAndroidPttAfterReconnect = false;
 #endif
@@ -255,6 +266,8 @@ void ReflectorClient::onTxDrainComplete()
     }
 
     updateTxTimeoutWarningState();
+
+    finishDigitalTxState(m_digitalTxSucceeded);
 
     qInfo() << "PTT Released: Recording stopped after TX drain.";
 }
