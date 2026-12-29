@@ -5,6 +5,7 @@
     <file>BatteryOptimizationDialog.qml</file>
     <file>AudioLevelMeter.qml</file>
     <file>HomePage.qml</file>
+    <file>DigitalModesPage.qml</file>
     <file>MapPage.qml</file>
     <file>SettingsPage.qml</file>
     <file>AdminPage.qml</file>

@@ -32,6 +32,7 @@
 #include <QNetworkReply>
 #include <QStringList>
 #include <QJsonObject>
+#include <QUrl>
 #if defined(Q_OS_ANDROID)
 #include <QJniObject>
 #endif
@@ -121,6 +122,7 @@ public:
         const QString& information);
 
     Q_INVOKABLE bool sendRobot36(const QByteArray& rgb);
+    Q_INVOKABLE bool sendRobot36Image(const QUrl& imageUrl);
     QString currentTalker() const;
     QString currentTalkerName() const;
     QStringList connectedNodes() const { return m_connectedNodes; }

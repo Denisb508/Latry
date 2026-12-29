@@ -36,6 +36,7 @@ set(LATRY_CORE_SOURCES
     OpusWrapper.cpp
     DigitalModeAx25.cpp
     DigitalModeSstv.cpp
+    DigitalModeImage.cpp
     DigitalModeTxSource.cpp
     Resampler.cpp
 )
@@ -165,6 +166,7 @@ if(ANDROID)
         Qt6::Core
         Qt6::Network
         Qt6::Multimedia
+        Qt6::Gui
         opus
     )
     if(TARGET Qt6::AndroidExtras)
@@ -197,12 +199,12 @@ if(ANDROID)
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android"
 
         # OB508 edition uses its own application ID so it can coexist with upstream Latry.
-        QT_ANDROID_PACKAGE_NAME "si.pmr446.latry.ob508"
+        QT_ANDROID_PACKAGE_NAME "si.pmr446.latry.ob508.digital"
 
         # Set the app icon from your Android resources
         QT_ANDROID_APP_ICON "@mipmap/ic_launcher"
 
-        QT_ANDROID_APP_NAME "Latry by OB508"
+        QT_ANDROID_APP_NAME "Latry Digital Lab"
 
         QT_ANDROID_VERSION_NAME "${LATRY_VERSION_NAME}"
         QT_ANDROID_VERSION_CODE "${LATRY_VERSION_CODE}"

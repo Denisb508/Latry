@@ -13,7 +13,7 @@ Window {
     width: 360
     height: 640
     visible: true
-    title: qsTr("Latry")
+    title: qsTr("Latry Digital Lab")
     color: "#f4f7fb"
 
     property bool geoTrackingEnabled: false
@@ -1240,6 +1240,7 @@ Window {
             onOpenSettingsRequested: stackView.push(settingsPageComponent)
             onOpenAdminRequested: stackView.push(adminPageComponent)
             onOpenMapRequested: stackView.push(mapPageComponent)
+            onOpenDigitalModesRequested: stackView.push(digitalModesPageComponent)
             onOpenProfileSwitcherRequested: quickProfileDialog.open()
             onOpenTalkgroupSwitcherRequested: quickTalkgroupDialog.open()
             onConnectRequested: window.connectSelectedProfile()
@@ -1270,6 +1271,25 @@ Window {
                         saved.talkerWatchVibrationEnabled,
                         saved.talkerWatchNotificationEnabled)
                 }
+        }
+    }
+
+    Component {
+        id: digitalModesPageComponent
+
+        DigitalModesPage {
+            reflectorClient: ReflectorClient
+            profileCallsign: window.selectedProfile && window.selectedProfile.callsign
+                ? window.selectedProfile.callsign : ""
+            contentPadding: window.contentPadding
+            safeAreaTop: window.SafeArea.margins.top
+            safeAreaLeft: window.SafeArea.margins.left
+            safeAreaRight: window.SafeArea.margins.right
+            safeAreaBottom: window.SafeArea.margins.bottom
+            surfaceColor: window.surfaceColor
+            borderColor: window.borderColor
+
+            onBackRequested: stackView.pop()
         }
     }
 

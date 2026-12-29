@@ -3,6 +3,10 @@
 #include "ReflectorClient.h"
 #include "ReflectorProtocol.h"
 #include "DigitalModeAx25.h"
+#include "DigitalModeImage.h"
+#include <QImage>
+#include <QTemporaryDir>
+
 
 #include <QCryptographicHash>
 #include <QDataStream>
@@ -85,6 +89,7 @@ private slots:
     void pttHangTimeDefaultsTo100Ms();
     void digitalTxSendsUdpFramesAndFlush();
     void digitalTxSstvCancellation();
+    void robot36ImageLoaderPreservesAspectRatio();
     void digitalTxDisconnectCancelsTransmission();
 
     void pttHangTimeNormalizesConfiguredValues();
@@ -1424,6 +1429,41 @@ void ReflectorClientTest::digitalTxDisconnectCancelsTransmission()
     QVERIFY(!client.pttActive());
 
     client.prepareForShutdown();
+}
+
+
+void ReflectorClientTest::robot36ImageLoaderPreservesAspectRatio()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+
+    QImage input(640, 240, QImage::Format_RGB32);
+    input.fill(Qt::red);
+
+    const QString file = directory.filePath("test.png");
+    QVERIFY(input.save(file));
+
+    QString error;
+
+    const QByteArray rgb = LatryDigital::loadRobot36Rgb(
+        QUrl::fromLocalFile(file), &error);
+
+    QVERIFY2(!rgb.isEmpty(), qPrintable(error));
+    QCOMPARE(rgb.size(), qsizetype(320 * 240 * 3));
+
+    // Black letterbox above the image.
+    QCOMPARE(int(static_cast<unsigned char>(rgb[0])), 0);
+
+    // Red image in the centre.
+    const int center = (120 * 320 + 160) * 3;
+
+    QCOMPARE(int(static_cast<unsigned char>(rgb[center])), 255);
+    QCOMPARE(int(static_cast<unsigned char>(rgb[center + 1])), 0);
+    QCOMPARE(int(static_cast<unsigned char>(rgb[center + 2])), 0);
+
+    // Remote URLs must not be loaded.
+    QVERIFY(LatryDigital::loadRobot36Rgb(
+        QUrl("https://example.invalid/image.png")).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(ReflectorClientTest)

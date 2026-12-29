@@ -60,6 +60,7 @@ Page {
     signal openSettingsRequested()
     signal openAdminRequested()
     signal openMapRequested()
+    signal openDigitalModesRequested()
     signal openTalkerWatchRequested()
     signal openProfileSwitcherRequested()
     signal openTalkgroupSwitcherRequested()
@@ -2006,7 +2007,7 @@ Page {
 
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Latry by OB508")
+                text: qsTr("Latry Digital Lab")
                 font.pixelSize: page.compactMode ? 14 : 16
                 font.bold: true
             }
@@ -2093,6 +2094,12 @@ Page {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     font.pixelSize: page.uiMetrics.statusFontSize
+                }
+
+                Button {
+                    width: parent.width
+                    text: qsTr("Digital Modes")
+                    onClicked: page.openDigitalModesRequested()
                 }
 
 

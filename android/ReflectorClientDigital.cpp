@@ -1,6 +1,7 @@
 #include "ReflectorClient.h"
 #include "DigitalModeAx25.h"
 #include "DigitalModeSstv.h"
+#include "DigitalModeImage.h"
 
 #include <QDebug>
 #include <QMetaObject>
@@ -165,4 +166,21 @@ void ReflectorClient::finishDigitalTxState(bool success)
 
     emit digitalTxActiveChanged();
     emit digitalTxCompleted(success);
+}
+
+bool ReflectorClient::sendRobot36Image(const QUrl& imageUrl)
+{
+    if (!canStartDigitalTransmission())
+        return false;
+
+    QString error;
+    const QByteArray rgb =
+        LatryDigital::loadRobot36Rgb(imageUrl, &error);
+
+    if (rgb.isEmpty()) {
+        qWarning() << "SSTV image rejected:" << error;
+        return false;
+    }
+
+    return sendRobot36(rgb);
 }

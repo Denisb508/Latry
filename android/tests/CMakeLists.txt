@@ -61,6 +61,7 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/ReflectorClientUdp.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientPtt.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientDigital.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeImage.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientRecovery.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineRecording.cpp
@@ -79,7 +80,7 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/AndroidAudioTrackOutput.cpp
 )
 target_include_directories(tst_reflector_client PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(tst_reflector_client PRIVATE Qt6::Core Qt6::Test Qt6::Network Qt6::Multimedia ${OPUS_LIBRARY})
+target_link_libraries(tst_reflector_client PRIVATE Qt6::Core Qt6::Test Qt6::Network Qt6::Multimedia Qt6::Gui ${OPUS_LIBRARY})
 target_compile_definitions(tst_reflector_client PRIVATE
     LATRY_VERSION_NAME="${LATRY_VERSION_NAME}"
 )
