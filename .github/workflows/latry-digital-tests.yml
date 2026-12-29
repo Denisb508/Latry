@@ -15,6 +15,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install build dependencies
         run: |
@@ -50,3 +52,18 @@ jobs:
           ctest --test-dir build-digital \
             --output-on-failure \
             -R '^(tst_audio_engine|tst_reflector_client)$'
+
+      - name: Compare original baseline
+        if: failure()
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/latry-base" 5ee18b4
+
+          cmake -S "$RUNNER_TEMP/latry-base/android" \
+            -B "$RUNNER_TEMP/latry-base-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON
+
+          cmake --build "$RUNNER_TEMP/latry-base-build" \
+            --target tst_reflector_client --parallel 2
+
+          ctest --test-dir "$RUNNER_TEMP/latry-base-build" \
+            --output-on-failure -R '^tst_reflector_client$'
