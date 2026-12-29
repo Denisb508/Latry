@@ -26,6 +26,9 @@ private slots:
     void processReceivedAudioTreatsSequenceZeroAsRealPacket();
     void processReceivedAudioHandlesSequenceWraparound();
     void txGainLevelIsClampedAndApplied();
+    void digitalTxCompletesAndPreservesVoiceEncoder();
+    void digitalTxCancellationStopsFrames();
+
 
 private:
     void configureEncoder(AudioEngine &engine);
@@ -301,6 +304,75 @@ void AudioEngineTest::txGainLevelIsClampedAndApplied()
 
     QVERIFY(samples[0] > 0.39f);
     QVERIFY(samples[1] < -0.39f);
+}
+
+
+void AudioEngineTest::digitalTxCompletesAndPreservesVoiceEncoder()
+{
+    AudioEngine engine;
+    configureEncoder(engine);
+
+    const std::vector<float> pcm(320, 0.1f);
+
+    QVERIFY(!engine.startDigitalTx(LatryDigital::Mode::Ax25, pcm));
+
+    engine.m_audioReady = true;
+
+    QSignalSpy encoded(&engine, &AudioEngine::audioDataEncoded);
+    QSignalSpy finished(&engine, &AudioEngine::digitalTxFinished);
+
+    QVERIFY(engine.startDigitalTx(LatryDigital::Mode::Ax25, pcm));
+    QVERIFY(engine.isDigitalTransmitting());
+    QVERIFY(!engine.isRecording());
+    QCOMPARE(encoded.count(), 0);
+
+    QVERIFY(!engine.startDigitalTx(LatryDigital::Mode::Ax25, pcm));
+
+    engine.startRecording();
+    QVERIFY(!engine.isRecording());
+
+    QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 3000);
+
+    QCOMPARE(encoded.count(), 26);
+    QVERIFY(finished.at(0).at(0).toBool());
+    QVERIFY(!engine.isDigitalTransmitting());
+
+    int application = 0;
+
+    QCOMPARE(opus_encoder_ctl(
+        engine.m_encoder->m_encoder,
+        OPUS_GET_APPLICATION(&application)), OPUS_OK);
+
+    QCOMPARE(application, OPUS_APPLICATION_VOIP);
+}
+
+void AudioEngineTest::digitalTxCancellationStopsFrames()
+{
+    AudioEngine engine;
+    engine.m_audioReady = true;
+
+    const std::vector<float> pcm(16000, 0.1f);
+
+    engine.m_recording = true;
+    QVERIFY(!engine.startDigitalTx(LatryDigital::Mode::Ax25, pcm));
+    engine.m_recording = false;
+
+    QSignalSpy encoded(&engine, &AudioEngine::audioDataEncoded);
+    QSignalSpy drained(&engine, &AudioEngine::txDrainComplete);
+
+    QVERIFY(engine.startDigitalTx(LatryDigital::Mode::Ax25, pcm));
+
+    QTRY_VERIFY_WITH_TIMEOUT(encoded.count() > 0, 1000);
+
+    engine.stopRecording();
+
+    QCOMPARE(drained.count(), 1);
+    QVERIFY(!engine.isDigitalTransmitting());
+
+    const auto count = encoded.count();
+
+    QTest::qWait(150);
+    QCOMPARE(encoded.count(), count);
 }
 
 QTEST_GUILESS_MAIN(AudioEngineTest)

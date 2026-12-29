@@ -516,6 +516,8 @@ void AudioEngine::cleanupAudio()
         m_meterDecayTimer->stop();
     }
 
+    abortDigitalTx();
+
     // Stop recording safely
     if (m_recording) {
         stopRecording();

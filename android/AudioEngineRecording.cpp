@@ -33,6 +33,9 @@ constexpr int kTxStartupLeadInFrames = 2;
 
 void AudioEngine::startRecording()
 {
+    if (m_digitalTx)
+        return;
+
     qDebug() << "AudioEngine::startRecording called - audioSource:" << (m_audioSource ? "OK" : "NULL")
              << "androidInput:" << (m_androidAudioRecordInput ? "OK" : "NULL")
              << "recording:" << m_recording << "audioReady:" << m_audioReady;
@@ -112,6 +115,12 @@ void AudioEngine::startRecording()
 
 void AudioEngine::stopRecording()
 {
+    if (m_digitalTx) {
+        resetDigitalTx();
+        emit txDrainComplete();
+        return;
+    }
+
     if (!m_recording) {
         resetTxStartupPriming();
         emit txDrainComplete();

@@ -1,0 +1,52 @@
+name: Latry Digital Tests
+
+on:
+  push:
+    branches:
+      - feature/packet-radio-sstv
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build \
+            libopus-dev libgl1-mesa-dev libegl1-mesa-dev \
+            libxkbcommon-dev libxcb-cursor0 \
+            libasound2-dev libpulse-dev
+
+      - name: Install Qt Desktop
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.0'
+          target: desktop
+          modules: 'qtmultimedia qtconnectivity qtpositioning qtlocation'
+          cache: true
+
+      - name: Configure
+        run: |
+          cmake -S android -B build-digital -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON
+
+      - name: Build regression tests
+        run: |
+          cmake --build build-digital \
+            --target tst_audio_engine tst_reflector_client \
+            --parallel 2
+
+      - name: Run regression tests
+        run: |
+          ctest --test-dir build-digital \
+            --output-on-failure \
+            -R '^(tst_audio_engine|tst_reflector_client)$'

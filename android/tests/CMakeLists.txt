@@ -34,12 +34,16 @@ add_executable(tst_audio_engine
     tst_audio_engine.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineRecording.cpp
+    ${CMAKE_SOURCE_DIR}/AudioEngineDigital.cpp
     ${CMAKE_SOURCE_DIR}/AudioEnginePlayback.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineFocus.cpp
     ${CMAKE_SOURCE_DIR}/AudioStreamDevice.cpp
     ${CMAKE_SOURCE_DIR}/AudioJitterBuffer.cpp
     ${CMAKE_SOURCE_DIR}/AudioLimiter.cpp
     ${CMAKE_SOURCE_DIR}/OpusWrapper.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeAx25.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeSstv.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeTxSource.cpp
     ${CMAKE_SOURCE_DIR}/Resampler.cpp
     ${CMAKE_SOURCE_DIR}/AndroidAudioRecordInput.cpp
     ${CMAKE_SOURCE_DIR}/AndroidAudioTrackOutput.cpp
@@ -59,12 +63,16 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/ReflectorClientRecovery.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineRecording.cpp
+    ${CMAKE_SOURCE_DIR}/AudioEngineDigital.cpp
     ${CMAKE_SOURCE_DIR}/AudioEnginePlayback.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineFocus.cpp
     ${CMAKE_SOURCE_DIR}/AudioStreamDevice.cpp
     ${CMAKE_SOURCE_DIR}/AudioJitterBuffer.cpp
     ${CMAKE_SOURCE_DIR}/AudioLimiter.cpp
     ${CMAKE_SOURCE_DIR}/OpusWrapper.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeAx25.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeSstv.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeTxSource.cpp
     ${CMAKE_SOURCE_DIR}/Resampler.cpp
     ${CMAKE_SOURCE_DIR}/AndroidAudioRecordInput.cpp
     ${CMAKE_SOURCE_DIR}/AndroidAudioTrackOutput.cpp

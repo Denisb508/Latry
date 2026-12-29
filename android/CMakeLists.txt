@@ -23,6 +23,7 @@ set(LATRY_CORE_SOURCES
     ReflectorClientJni.cpp
     AudioEngine.cpp
     AudioEngineRecording.cpp
+    AudioEngineDigital.cpp
     AudioEnginePlayback.cpp
     AudioEngineFocus.cpp
     AndroidAudioRecordInput.cpp
@@ -32,6 +33,9 @@ set(LATRY_CORE_SOURCES
     AudioJitterBuffer.cpp
     AudioStreamDevice.cpp
     OpusWrapper.cpp
+    DigitalModeAx25.cpp
+    DigitalModeSstv.cpp
+    DigitalModeTxSource.cpp
     Resampler.cpp
 )
 

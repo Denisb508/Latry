@@ -145,6 +145,7 @@ void AudioEngine::onAudioFocusLost()
     qDebug() << "AudioEngine::onAudioFocusLost - Audio focus lost permanently";
     m_audioFocusLost = true;
     m_audioFocusPaused = false;
+    abortDigitalTx();
 
     // Stop audio recovery timer
     if (m_audioRecoveryTimer) {

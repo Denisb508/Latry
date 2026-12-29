@@ -29,6 +29,7 @@
 #include "AudioJitterBuffer.h"
 #include "AudioStreamDevice.h"
 #include "AudioLimiter.h"
+#include "DigitalModeTxSource.h"
 #include <memory>
 #include <vector>
 
@@ -53,6 +54,10 @@ public:
 
     bool isAudioReady() const { return m_audioReady; }
     bool isRecording() const { return m_recording; }
+    bool isDigitalTransmitting() const { return bool(m_digitalTx); }
+
+    bool startDigitalTx(LatryDigital::Mode mode,
+                        std::vector<float> pcm);
 
 public slots:
     void setupAudio();
@@ -81,6 +86,7 @@ signals:
     void audioSetupFinished();
     void audioRecoveryNeeded();
     void txDrainComplete();
+    void digitalTxFinished(bool success);
     void rxMeterLevelsChanged(float level, float peakLevel);
     void txMeterLevelsChanged(float level, float peakLevel);
 
@@ -132,6 +138,13 @@ private:
     void sendTxStartupLeadIn();
     void flushBufferedTxStartupAudio();
     void resetTxStartupPriming();
+
+    void advanceDigitalTx();
+    void resetDigitalTx();
+    void abortDigitalTx();
+
+    QTimer* m_digitalTxTimer = nullptr;
+    std::unique_ptr<LatryDigital::DigitalModeTxSource> m_digitalTx;
 
     bool m_audioReady = false;
     bool m_recording = false;
