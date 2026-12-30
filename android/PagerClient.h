@@ -67,6 +67,7 @@ public:
     Q_INVOKABLE void raiseAlarm(const QString &sender,
                               bool sound, bool vibration,
                               bool notification);
+    Q_INVOKABLE void flashAlarm();
     Q_INVOKABLE void silenceAlarm();
 
     Q_INVOKABLE void refresh();

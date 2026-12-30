@@ -306,6 +306,25 @@ void PagerClient::raiseAlarm(
 #endif
 }
 
+void PagerClient::flashAlarm()
+{
+#if defined(Q_OS_ANDROID)
+    const QJniObject context =
+        QJniObject::callStaticObjectMethod(
+            "org/qtproject/qt/android/QtNative",
+            "getContext",
+            "()Landroid/content/Context;");
+
+    if (context.isValid()) {
+        QJniObject::callStaticMethod<void>(
+            "yo6say/latry/LatryActivity",
+            "flashPagerAlarm",
+            "(Landroid/content/Context;)V",
+            context.object());
+    }
+#endif
+}
+
 void PagerClient::silenceAlarm()
 {
 #if defined(Q_OS_ANDROID)
