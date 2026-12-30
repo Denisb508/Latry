@@ -133,11 +133,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </select>
 
 <div id="recipient-area">
-    <label for="online-users">Aktivni Pager uporabniki</label>
+    <label for="online-users">Aktivni uporabniki (Pager / SVX)</label>
     <select id="online-users">
         <option value="">Izberi uporabnika</option>
     </select>
 
+    <div id="online-note" class="muted" role="status"></div>
     <label for="recipients">Klicni znak prejemnika</label>
     <input id="recipients" placeholder="OB508A"
            maxlength="700" autocomplete="off">
@@ -434,21 +435,61 @@ function renderMessages(id, messages, incoming) {
     }
 }
 
-async function online() {
+let onlineVersion = 0;
+
+async function online(force = false) {
     const tg = Number($('tg').value);
+    const select = $('online-users');
+    const note = $('online-note');
+    const version = ++onlineVersion;
 
     if (!tg) return;
 
-    const data = await api('online', {tg});
+    try {
+        const data = await api('online', {tg});
 
-    if (Number($('tg').value) !== tg) return;
+        if (version !== onlineVersion ||
+            Number($('tg').value) !== tg) return;
 
-    $('online-users').replaceChildren(
-        new Option('Izberi uporabnika', '')
-    );
+        const pagerCalls = new Set(data.users);
+        const svxCalls = data.svx_users || [];
+        const calls = [...new Set([...pagerCalls, ...svxCalls])].sort();
 
-    for (const call of data.users) {
-        $('online-users').add(new Option(call, call));
+        const entries = calls.map(call => [
+            call, call + (pagerCalls.has(call)
+                ? ' — 🟢 Pager online'
+                : ' — 🔵 SVX online')
+        ]);
+
+        const current = Array.from(select.options)
+            .slice(1).map(o => [o.value, o.text]);
+
+        const changed =
+            JSON.stringify(current) !== JSON.stringify(entries);
+
+        if (changed && (force ||
+            document.activeElement !== select ||
+            current.length === 0)) {
+
+            const previous = select.value;
+
+            select.replaceChildren(
+                new Option('Izberi uporabnika', ''),
+                ...entries.map(([call, label]) => new Option(label, call))
+            );
+
+            select.value = calls.includes(previous)
+                ? previous : '';
+        }
+
+        note.textContent = calls.length
+            ? ''
+            : 'Ni aktivnih uporabnikov. Vpiši klicni znak ročno.';
+
+    } catch (e) {
+        if (version === onlineVersion) {
+            note.textContent = 'Napaka seznama: ' + e.message;
+        }
     }
 }
 
@@ -532,7 +573,7 @@ $('cancel-reply').onclick = () => {
 };
 
 $('mode').onchange = updateMode;
-$('tg').onchange = () => online().catch(e => status(e.message, true));
+$('tg').onchange = () => online(true);
 
 $('online-users').onchange = () => {
     const call = $('online-users').value;

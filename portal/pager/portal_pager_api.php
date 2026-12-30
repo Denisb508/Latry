@@ -15,6 +15,7 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 require_once __DIR__ . '/latry_api_auth.php';
 require_once '/opt/svxportal/latry-pager/pager_portal_auth.php';
+require_once '/opt/svxportal/latry-pager/pager_portal_directory.php';
 
 try {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -58,6 +59,12 @@ try {
     $actor = pagerPortalActor($link, $portalId);
 
     $result = pagerDispatch($link, $actor, null, $input);
+
+    if (($input['action'] ?? '') === 'online') {
+        $result['svx_users'] = pagerPortalReflectorUsers(
+            $link, $actor, $portalId, (int)$input['tg']
+        );
+    }
 
     echo json_encode(
         ['ok' => true] + $result,
