@@ -88,7 +88,7 @@
 
         <receiver
             android:name="yo6say.latry.PTTButtonBroadcastReceiver"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true">
             <intent-filter android:priority="999">
                 <action android:name="android.intent.action.PTT_DOWN"/>
@@ -110,7 +110,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="si.pmr446.latry.ob508.digital.qtprovider"
+            android:authorities="si.pmr446.latry.ob508.qtprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

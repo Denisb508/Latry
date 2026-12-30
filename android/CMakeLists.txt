@@ -199,12 +199,12 @@ if(ANDROID)
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android"
 
         # OB508 edition uses its own application ID so it can coexist with upstream Latry.
-        QT_ANDROID_PACKAGE_NAME "si.pmr446.latry.ob508.digital"
+        QT_ANDROID_PACKAGE_NAME "si.pmr446.latry.ob508"
 
         # Set the app icon from your Android resources
         QT_ANDROID_APP_ICON "@mipmap/ic_launcher"
 
-        QT_ANDROID_APP_NAME "Latry Digital Lab"
+        QT_ANDROID_APP_NAME "Latry by OB508"
 
         QT_ANDROID_VERSION_NAME "${LATRY_VERSION_NAME}"
         QT_ANDROID_VERSION_CODE "${LATRY_VERSION_CODE}"

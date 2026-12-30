@@ -2007,7 +2007,7 @@ Page {
 
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("Latry Digital Lab")
+                text: qsTr("Latry by OB508")
                 font.pixelSize: page.compactMode ? 14 : 16
                 font.bold: true
             }

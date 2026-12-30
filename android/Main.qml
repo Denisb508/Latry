@@ -13,7 +13,7 @@ Window {
     width: 360
     height: 640
     visible: true
-    title: qsTr("Latry Digital Lab")
+    title: qsTr("Latry")
     color: "#f4f7fb"
 
     property bool geoTrackingEnabled: false
