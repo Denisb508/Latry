@@ -120,6 +120,10 @@ Page {
             TabButton {
                 text: qsTr("SSTV")
             }
+
+            TabButton {
+                text: qsTr("RX")
+            }
         }
 
         RowLayout {
@@ -318,6 +322,93 @@ Page {
                                 page.resultText = ok
                                     ? qsTr("Sending image...")
                                     : qsTr("Unable to transmit image")
+                            }
+                        }
+                    }
+                }
+
+                Frame {
+                    Layout.fillWidth: true
+                    visible: tabs.currentIndex === 2
+
+                    contentItem: ColumnLayout {
+                        spacing: 8
+
+                        Label {
+                            text: qsTr("Received SSTV - Robot 36")
+                            font.bold: true
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 220
+                            color: "black"
+                            radius: 6
+
+                            Image {
+                                anchors.fill: parent
+                                source: page.reflectorClient.receivedRobot36Image
+                                fillMode: Image.PreserveAspectFit
+                                cache: false
+                                asynchronous: true
+                            }
+
+                            Label {
+                                anchors.centerIn: parent
+                                visible: page.reflectorClient.receivedRobot36Image.toString() === ""
+                                text: qsTr("Waiting for image")
+                                color: "white"
+                            }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            text: page.reflectorClient.receivedRobot36Info
+                        }
+
+                        Label {
+                            text: qsTr("Received AX.25 packets")
+                            font.bold: true
+                        }
+
+                        Label {
+                            visible: page.reflectorClient.receivedAx25Packets.length === 0
+                            text: qsTr("Waiting for packets")
+                        }
+
+                        Repeater {
+                            model: page.reflectorClient.receivedAx25Packets
+
+                            delegate: Frame {
+                                id: packetFrame
+                                required property var modelData
+                                Layout.fillWidth: true
+
+                                contentItem: ColumnLayout {
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: packetFrame.modelData.source
+                                            + " > "
+                                            + packetFrame.modelData.destination
+                                        font.bold: true
+                                        textFormat: Text.PlainText
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: packetFrame.modelData.time
+                                            + " | Selected TG "
+                                            + packetFrame.modelData.selectedTg
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WrapAnywhere
+                                        textFormat: Text.PlainText
+                                        text: packetFrame.modelData.message
+                                    }
+                                }
                             }
                         }
                     }

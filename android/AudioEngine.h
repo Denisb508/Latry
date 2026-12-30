@@ -90,6 +90,12 @@ signals:
     void audioRecoveryNeeded();
     void txDrainComplete();
     void digitalTxFinished(bool success);
+    void robot36ImageReceived(
+        const QByteArray& rgb,
+        int decodedLines,
+        int synchronizedLines,
+        int invalidPixels,
+        int missingFrames);
     void ax25PacketReceived(
         const QString& source,
         const QString& destination,
@@ -152,11 +158,17 @@ private:
     void resetDigitalTx();
     void abortDigitalTx();
     void resetDigitalRx();
+    void finishDigitalRx();
+    void digitalRxGap(unsigned frames, int samplesPerFrame);
     void processDigitalRx(const float* samples, int count);
 
     QTimer* m_digitalTxTimer = nullptr;
     std::unique_ptr<LatryDigital::DigitalModeTxSource> m_digitalTx;
     LatryDigital::Ax25Receiver m_ax25Receiver;
+
+    std::vector<float> m_sstvRxPcm;
+    bool m_sstvRxOverflow = false;
+    int m_sstvRxMissingFrames = 0;
 
     bool m_audioReady = false;
     bool m_recording = false;

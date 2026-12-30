@@ -140,7 +140,11 @@ void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequ
         }
 
         if (diff > 0) {
-            resetDigitalRx();
+            digitalRxGap(
+                diff,
+                std::clamp(m_lastDecodedFrameSamples,
+                           FRAME_SIZE_SAMPLES,
+                           MAX_FRAME_SIZE_SAMPLES));
             // Lost frames — apply PLC for up to 3 frames (60ms), skip the rest
             constexpr unsigned kMaxPlcFrames = 3;
             const unsigned plcCount = std::min(static_cast<unsigned>(diff), kMaxPlcFrames);
@@ -231,7 +235,10 @@ void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequ
         // Update last audio write time
         m_lastAudioWrite = QDateTime::currentDateTime();
     } else {
-        resetDigitalRx();
+        digitalRxGap(
+            1, std::clamp(m_lastDecodedFrameSamples,
+                          FRAME_SIZE_SAMPLES,
+                          MAX_FRAME_SIZE_SAMPLES));
         qWarning() << "Opus decode error:" << opus_strerror(decodedSampleCount);
     }
 
@@ -242,7 +249,6 @@ void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequ
 void AudioEngine::flushAudioBuffers()
 {
     qDebug() << "AudioEngine::flushAudioBuffers - Starting flush";
-    resetDigitalRx();
 
     // Clear jitter buffer
     m_jitterBuffer.clear();
@@ -257,6 +263,8 @@ void AudioEngine::flushAudioBuffers()
         m_decoder.reset();
         m_decoder = std::make_unique<OpusDecoder>(SAMPLE_RATE, CHANNELS);
     }
+
+    finishDigitalRx();
 
     qDebug() << "AudioEngine::flushAudioBuffers - Flush completed";
 }

@@ -33,7 +33,7 @@ std::vector<float> encodeRobot36(
 
         while (pcm.size() < target) {
             pcm.push_back(
-                static_cast<float>(0.4 * std::sin(phase)));
+                static_cast<float>(0.6 * std::sin(phase)));
 
             phase += step;
 

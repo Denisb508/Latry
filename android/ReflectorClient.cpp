@@ -4997,6 +4997,12 @@ void ReflectorClient::initializeAudioEngine()
     connect(m_audioEngine, &AudioEngine::txDrainComplete, this, &ReflectorClient::onTxDrainComplete);
     connect(m_audioEngine, &AudioEngine::digitalTxFinished,
             this, &ReflectorClient::onDigitalTxFinished);
+
+    connect(m_audioEngine, &AudioEngine::ax25PacketReceived,
+            this, &ReflectorClient::onAx25PacketReceived);
+
+    connect(m_audioEngine, &AudioEngine::robot36ImageReceived,
+            this, &ReflectorClient::onRobot36ImageReceived);
     connect(m_audioEngine, &AudioEngine::audioSetupFinished, this, &ReflectorClient::onAudioSetupFinished);
     connect(m_audioEngine, &AudioEngine::rxMeterLevelsChanged, this,
             [this](float level, float peakLevel) {

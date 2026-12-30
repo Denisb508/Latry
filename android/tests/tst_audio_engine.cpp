@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "AudioEngine.h"
+#include "DigitalModeSstv.h"
 
 #include <array>
 #include <limits>
@@ -30,6 +31,7 @@ private slots:
     void digitalTxCancellationStopsFrames();
     void digitalRxDecodesAx25BeforeGain();
     void digitalRxRecoversAfterPacketLoss();
+    void digitalRxRobot36WithPacketLoss();
 
 
 private:
@@ -480,6 +482,53 @@ void AudioEngineTest::digitalRxRecoversAfterPacketLoss()
 
     QCOMPARE(received.at(0).at(3).toByteArray(),
              QByteArray(200, 'A'));
+}
+
+
+void AudioEngineTest::digitalRxRobot36WithPacketLoss()
+{
+    AudioEngine engine;
+    engine.m_audioReady = true;
+
+    engine.m_decoder = std::make_unique<OpusDecoder>(
+        16000, 1);
+
+    engine.m_jitterBuffer.setSize(48000);
+
+    QSignalSpy received(
+        &engine, &AudioEngine::robot36ImageReceived);
+
+    LatryDigital::DigitalModeTxSource source(
+        LatryDigital::Mode::Robot36,
+        LatryDigital::encodeRobot36(
+            std::vector<uint8_t>(320*240*3, 128)));
+
+    const size_t drop = source.totalFrames()/2;
+    quint16 seq = 0;
+
+    while (!source.finished()) {
+        auto frame = source.nextFrame();
+        QVERIFY(!frame.empty());
+
+        quint16 current = seq++;
+
+        if (current == drop)
+            continue;
+
+        engine.processReceivedAudio(
+            QByteArray(
+                reinterpret_cast<const char*>(frame.data()),
+                frame.size()),
+            current);
+    }
+
+    engine.flushAudioBuffers();
+
+    QCOMPARE(received.count(), 1);
+    QCOMPARE(received.at(0).at(0).toByteArray().size(),
+             qsizetype(320*240*3));
+    QCOMPARE(received.at(0).at(1).toInt(), 240);
+    QCOMPARE(received.at(0).at(4).toInt(), 1);
 }
 
 QTEST_GUILESS_MAIN(AudioEngineTest)

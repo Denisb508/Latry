@@ -20,6 +20,7 @@ set(LATRY_CORE_SOURCES
     ReflectorClientUdp.cpp
     ReflectorClientPtt.cpp
     ReflectorClientDigital.cpp
+    ReflectorClientDigitalRx.cpp
     ReflectorClientRecovery.cpp
     ReflectorClientJni.cpp
     AudioEngine.cpp
@@ -38,6 +39,7 @@ set(LATRY_CORE_SOURCES
     DigitalModeAx25.cpp
     DigitalModeAx25Rx.cpp
     DigitalModeSstv.cpp
+    DigitalModeSstvRx.cpp
     DigitalModeImage.cpp
     DigitalModeTxSource.cpp
     Resampler.cpp

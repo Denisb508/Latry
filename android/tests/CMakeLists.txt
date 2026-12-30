@@ -45,6 +45,7 @@ add_executable(tst_audio_engine
     ${CMAKE_SOURCE_DIR}/DigitalModeAx25.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeAx25Rx.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeSstv.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeSstvRx.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeTxSource.cpp
     ${CMAKE_SOURCE_DIR}/Resampler.cpp
     ${CMAKE_SOURCE_DIR}/AndroidAudioRecordInput.cpp
@@ -63,6 +64,7 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/ReflectorClientUdp.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientPtt.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientDigital.cpp
+    ${CMAKE_SOURCE_DIR}/ReflectorClientDigitalRx.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeImage.cpp
     ${CMAKE_SOURCE_DIR}/ReflectorClientRecovery.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngine.cpp
@@ -78,6 +80,7 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/DigitalModeAx25.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeAx25Rx.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeSstv.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeSstvRx.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeTxSource.cpp
     ${CMAKE_SOURCE_DIR}/Resampler.cpp
     ${CMAKE_SOURCE_DIR}/AndroidAudioRecordInput.cpp

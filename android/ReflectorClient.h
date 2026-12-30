@@ -45,6 +45,9 @@ class ReflectorClient : public QObject
     Q_PROPERTY(QString connectionStatus READ connectionStatus NOTIFY connectionStatusChanged)
     Q_PROPERTY(bool pttActive READ pttActive NOTIFY pttActiveChanged)
     Q_PROPERTY(bool digitalTxActive READ digitalTxActive NOTIFY digitalTxActiveChanged)
+    Q_PROPERTY(QVariantList receivedAx25Packets READ receivedAx25Packets NOTIFY receivedAx25PacketsChanged)
+    Q_PROPERTY(QUrl receivedRobot36Image READ receivedRobot36Image NOTIFY receivedRobot36Changed)
+    Q_PROPERTY(QString receivedRobot36Info READ receivedRobot36Info NOTIFY receivedRobot36Changed)
     Q_PROPERTY(QString currentTalker READ currentTalker NOTIFY currentTalkerChanged)
     Q_PROPERTY(QString currentTalkerName READ currentTalkerName NOTIFY currentTalkerNameChanged)
     Q_PROPERTY(QStringList connectedNodes READ connectedNodes NOTIFY connectedNodesChanged)
@@ -115,6 +118,18 @@ public:
     QString connectionStatus() const;
     bool pttActive() const;
     bool digitalTxActive() const { return m_digitalTxActive; }
+
+    QVariantList receivedAx25Packets() const {
+        return m_receivedAx25Packets;
+    }
+
+    QUrl receivedRobot36Image() const {
+        return m_receivedRobot36Image;
+    }
+
+    QString receivedRobot36Info() const {
+        return m_receivedRobot36Info;
+    }
 
     Q_INVOKABLE bool sendAx25Packet(
         const QString& source, int sourceSsid,
@@ -304,6 +319,19 @@ private:
     bool startDigitalTransmission(
         LatryDigital::Mode mode, std::vector<float> pcm);
     void onDigitalTxFinished(bool success);
+
+    void onAx25PacketReceived(
+        const QString& source,
+        const QString& destination,
+        const QStringList& digipeaters,
+        const QByteArray& information);
+
+    void onRobot36ImageReceived(
+        const QByteArray& rgb,
+        int decodedLines,
+        int synchronizedLines,
+        int invalidPixels,
+        int missingFrames);
     void finishDigitalTxState(bool success);
     void cancelPendingPttRelease();
     void beginImmediatePttRelease();
@@ -323,6 +351,8 @@ signals:
     void pttActiveChanged();
     void digitalTxActiveChanged();
     void digitalTxCompleted(bool success);
+    void receivedAx25PacketsChanged();
+    void receivedRobot36Changed();
     void currentTalkerChanged();
     void currentTalkerNameChanged();
     void txTimeStringChanged();
@@ -601,6 +631,9 @@ private:
     QString m_connectionStatus = "Disconnected";
     bool m_pttActive = false;
     bool m_digitalTxActive = false;
+    QVariantList m_receivedAx25Packets;
+    QUrl m_receivedRobot36Image;
+    QString m_receivedRobot36Info;
     bool m_digitalTxSucceeded = false;
     bool m_txStopPending = false;
     bool m_audioReady = false;
