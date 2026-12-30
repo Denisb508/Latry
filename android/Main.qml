@@ -606,6 +606,9 @@ Window {
                 saved.pagerAlarmVibration,
                 true)
 
+            if (saved.pagerAlarmFlash)
+                PagerClient.flashAlarm()
+
             if (pagerRepeatTimer.running)
                 pagerRepeatTimer.restart()
         }
@@ -625,13 +628,19 @@ Window {
 
         running: saved.pagerAlarmRepeatSeconds > 0
             && window.pagerRepeatAlarmIds.length > 0
-            && (saved.pagerAlarmSound || saved.pagerAlarmVibration)
+            && (saved.pagerAlarmSound || saved.pagerAlarmVibration
+                || saved.pagerAlarmFlash)
 
-        onTriggered: PagerClient.raiseAlarm(
-            "",
-            saved.pagerAlarmSound,
-            saved.pagerAlarmVibration,
-            false)
+        onTriggered: {
+            PagerClient.raiseAlarm(
+                "",
+                saved.pagerAlarmSound,
+                saved.pagerAlarmVibration,
+                false)
+
+            if (saved.pagerAlarmFlash)
+                PagerClient.flashAlarm()
+        }
     }
 
     Settings {
@@ -656,6 +665,7 @@ Window {
         property bool pagerOnlyMode: false
         property bool pagerAlarmSound: true
         property bool pagerAlarmVibration: true
+        property bool pagerAlarmFlash: false
         property int pagerAlarmRepeatSeconds: 60
 
 
@@ -1415,6 +1425,11 @@ Window {
             alarmCount: window.pagerAlarmIds.length
             alarmSound: saved.pagerAlarmSound
             alarmVibration: saved.pagerAlarmVibration
+            alarmFlash: saved.pagerAlarmFlash
+
+            onAlarmFlashRequested: function(enabled) {
+                saved.pagerAlarmFlash = enabled
+            }
             alarmRepeatSeconds: saved.pagerAlarmRepeatSeconds
 
             onAlarmSoundRequested: function(enabled) {

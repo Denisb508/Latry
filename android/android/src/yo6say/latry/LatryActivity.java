@@ -776,7 +776,7 @@ public class LatryActivity extends QtActivity {
             if (sound) {
                 try {
                     final ToneGenerator tone = new ToneGenerator(
-                            AudioManager.STREAM_NOTIFICATION, 90);
+                            AudioManager.STREAM_ALARM, 100);
 
                     pagerTone = tone;
 
@@ -804,12 +804,16 @@ public class LatryActivity extends QtActivity {
 
             if (vibration) {
                 Vibrator v = getVibrator(context);
-                long[] pattern = {0, 180, 120, 180, 120, 350};
+                long[] pattern = {0, 350, 170, 350, 170, 700};
 
                 if (v != null && v.hasVibrator()) {
                     try {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                            v.vibrate(VibrationEffect.createWaveform(pattern, -1));
+                            v.vibrate(
+                                    VibrationEffect.createWaveform(pattern, -1),
+                                    new android.media.AudioAttributes.Builder()
+                                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                                        .build());
                         else
                             v.vibrate(pattern, -1);
                     } catch (RuntimeException e) {
@@ -832,7 +836,7 @@ public class LatryActivity extends QtActivity {
         if (manager == null)
             return;
 
-        final String channelId = "latry_pager_alerts";
+        final String channelId = "latry_pager_alerts_v2";
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -843,6 +847,8 @@ public class LatryActivity extends QtActivity {
 
                     channel.setSound(null, null);
                     channel.enableVibration(false);
+                    channel.enableLights(true);
+                    channel.setLightColor(0xffffc857);
                     channel.setLockscreenVisibility(
                             Notification.VISIBILITY_PRIVATE);
 
@@ -884,9 +890,87 @@ public class LatryActivity extends QtActivity {
         }
     }
 
+    private static int pagerFlashGeneration = 0;
+    private static boolean pagerFlashLit = false;
+    private static String pagerFlashCamera;
+    private static android.hardware.camera2.CameraManager pagerFlashManager;
+
+    private static void stopPagerFlash() {
+        ++pagerFlashGeneration;
+
+        if (pagerFlashLit && pagerFlashManager != null) {
+            try {
+                pagerFlashManager.setTorchMode(pagerFlashCamera, false);
+            } catch (Exception e) {
+                Log.w(TAG, "Pager flash stop failed", e);
+            }
+        }
+
+        pagerFlashLit = false;
+    }
+
+    public static void flashPagerAlarm(Context context) {
+        if (context == null)
+            return;
+
+        final Handler handler = new Handler(Looper.getMainLooper());
+
+        handler.post(() -> {
+            stopPagerFlash();
+            final int generation = pagerFlashGeneration;
+
+            try {
+                final android.hardware.camera2.CameraManager manager =
+                    (android.hardware.camera2.CameraManager)
+                        context.getSystemService(Context.CAMERA_SERVICE);
+
+                if (manager == null)
+                    return;
+
+                for (String id : manager.getCameraIdList()) {
+                    android.hardware.camera2.CameraCharacteristics c =
+                            manager.getCameraCharacteristics(id);
+
+                    if (!Boolean.TRUE.equals(c.get(
+                        android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE)))
+                        continue;
+
+                    pagerFlashManager = manager;
+                    pagerFlashCamera = id;
+
+                    for (int i = 0; i < 6; ++i) {
+                        final boolean on = (i % 2 == 0);
+                        final long delay = (i / 2) * 750L
+                                + (on ? 0L : 250L);
+
+                        handler.postDelayed(() -> {
+                            if (generation != pagerFlashGeneration)
+                                return;
+
+                            try {
+                                manager.setTorchMode(id, on);
+                                pagerFlashLit = on;
+                            } catch (Exception e) {
+                                Log.w(TAG, "Pager flash unavailable", e);
+                                stopPagerFlash();
+                            }
+                        }, delay);
+                    }
+
+                    break;
+                }
+
+            } catch (Exception e) {
+                Log.w(TAG, "Pager flash failed", e);
+                stopPagerFlash();
+            }
+        });
+    }
+
     public static void silencePagerAlarm(Context context) {
         new Handler(Looper.getMainLooper()).post(() -> {
             stopPagerTone();
+            stopPagerFlash();
 
             if (context != null) {
                 Vibrator v = getVibrator(context);

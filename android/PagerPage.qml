@@ -11,6 +11,8 @@ Page {
     property int alarmCount: 0
     property bool alarmSound: true
     property bool alarmVibration: true
+    property bool alarmFlash: false
+    signal alarmFlashRequested(bool enabled)
     property int alarmRepeatSeconds: 60
 
     signal alarmSoundRequested(bool enabled)
@@ -380,6 +382,12 @@ Page {
                 onToggled: page.alarmVibrationRequested(checked)
             }
 
+            Switch {
+                text: qsTr("Camera flash")
+                checked: page.alarmFlash
+                onToggled: page.alarmFlashRequested(checked)
+            }
+
             Label {
                 text: qsTr("Repeat alarm")
             }
@@ -400,8 +408,15 @@ Page {
                 Layout.fillWidth: true
                 text: qsTr("Test alarm")
                 enabled: page.alarmSound || page.alarmVibration
-                onClicked: page.pager.raiseAlarm(
-                    "", page.alarmSound, page.alarmVibration, false)
+                    || page.alarmFlash
+
+                onClicked: {
+                    page.pager.raiseAlarm(
+                        "", page.alarmSound, page.alarmVibration, false)
+
+                    if (page.alarmFlash)
+                        page.pager.flashAlarm()
+                }
             }
 
             Button {
