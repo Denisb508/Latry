@@ -454,7 +454,7 @@ Page {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "LATRY PAGER"
+                    text: "PAGER STAGING"
                     color: "#40deed"
                     font.bold: true
                     font.pixelSize: 17

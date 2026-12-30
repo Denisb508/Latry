@@ -524,7 +524,7 @@ void PagerClient::pump()
     m_current = job;
 
     QNetworkRequest request(QUrl(QStringLiteral(
-        "https://svxportal.pmr446.si/latry_pager_api.php"
+        "https://svxportal.pmr446.si/latry_pager_stage_api.php"
     )));
 
     request.setHeader(
