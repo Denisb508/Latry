@@ -30,6 +30,9 @@
 #include "AudioStreamDevice.h"
 #include "AudioLimiter.h"
 #include "DigitalModeTxSource.h"
+#include "DigitalModeAx25Rx.h"
+#include <QStringList>
+#include <QByteArray>
 #include <memory>
 #include <vector>
 
@@ -87,6 +90,11 @@ signals:
     void audioRecoveryNeeded();
     void txDrainComplete();
     void digitalTxFinished(bool success);
+    void ax25PacketReceived(
+        const QString& source,
+        const QString& destination,
+        const QStringList& digipeaters,
+        const QByteArray& information);
     void rxMeterLevelsChanged(float level, float peakLevel);
     void txMeterLevelsChanged(float level, float peakLevel);
 
@@ -143,9 +151,12 @@ private:
     void advanceDigitalTx();
     void resetDigitalTx();
     void abortDigitalTx();
+    void resetDigitalRx();
+    void processDigitalRx(const float* samples, int count);
 
     QTimer* m_digitalTxTimer = nullptr;
     std::unique_ptr<LatryDigital::DigitalModeTxSource> m_digitalTx;
+    LatryDigital::Ax25Receiver m_ax25Receiver;
 
     bool m_audioReady = false;
     bool m_recording = false;

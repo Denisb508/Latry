@@ -271,6 +271,7 @@ void AudioEngine::onMeterDecayTimer()
 
 void AudioEngine::initializeAudioComponents()
 {
+    resetDigitalRx();
     // Create Opus encoder/decoder - they are thread-safe
     m_encoder = std::make_unique<OpusEncoder>(SAMPLE_RATE, CHANNELS, OPUS_APPLICATION_VOIP);
     m_encoder->applySvxlinkDefaults();
@@ -503,6 +504,7 @@ void AudioEngine::setupAudioInput()
 
 void AudioEngine::cleanupAudio()
 {
+    resetDigitalRx();
     qDebug() << "AudioEngine::cleanupAudio() - Starting cleanup";
 
     // Reset audio mode first

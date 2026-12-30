@@ -25,6 +25,7 @@ set(LATRY_CORE_SOURCES
     AudioEngine.cpp
     AudioEngineRecording.cpp
     AudioEngineDigital.cpp
+    AudioEngineDigitalRx.cpp
     AudioEnginePlayback.cpp
     AudioEngineFocus.cpp
     AndroidAudioRecordInput.cpp
@@ -35,6 +36,7 @@ set(LATRY_CORE_SOURCES
     AudioStreamDevice.cpp
     OpusWrapper.cpp
     DigitalModeAx25.cpp
+    DigitalModeAx25Rx.cpp
     DigitalModeSstv.cpp
     DigitalModeImage.cpp
     DigitalModeTxSource.cpp

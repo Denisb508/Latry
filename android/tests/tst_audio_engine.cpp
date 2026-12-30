@@ -28,6 +28,8 @@ private slots:
     void txGainLevelIsClampedAndApplied();
     void digitalTxCompletesAndPreservesVoiceEncoder();
     void digitalTxCancellationStopsFrames();
+    void digitalRxDecodesAx25BeforeGain();
+    void digitalRxRecoversAfterPacketLoss();
 
 
 private:
@@ -373,6 +375,111 @@ void AudioEngineTest::digitalTxCancellationStopsFrames()
 
     QTest::qWait(150);
     QCOMPARE(encoded.count(), count);
+}
+
+
+void AudioEngineTest::digitalRxDecodesAx25BeforeGain()
+{
+    AudioEngine engine;
+
+    engine.m_audioReady = true;
+    engine.m_decoder = std::make_unique<OpusDecoder>(
+        AudioEngine::SAMPLE_RATE,
+        AudioEngine::CHANNELS);
+
+    engine.m_jitterBuffer.setSize(48000);
+
+    // Silenced playback must not affect digital decoding.
+    engine.m_rxGainMultiplier = 0.0f;
+
+    QSignalSpy received(
+        &engine, &AudioEngine::ax25PacketReceived);
+
+    LatryDigital::DigitalModeTxSource source(
+        LatryDigital::Mode::Ax25,
+        LatryDigital::encodeAx25Afsk1200(
+            {"N0CALL", 2},
+            {"APRS", 0},
+            ">LATRY RX TEST"));
+
+    quint16 sequence = 0;
+
+    while (!source.finished()) {
+        auto frame = source.nextFrame();
+        QVERIFY(!frame.empty());
+
+        engine.processReceivedAudio(
+            QByteArray(
+                reinterpret_cast<const char*>(frame.data()),
+                static_cast<qsizetype>(frame.size())),
+            sequence++);
+    }
+
+    QCOMPARE(received.count(), 1);
+    QCOMPARE(received.at(0).at(0).toString(),
+             QStringLiteral("N0CALL-2"));
+
+    QCOMPARE(received.at(0).at(1).toString(),
+             QStringLiteral("APRS"));
+
+    QVERIFY(received.at(0).at(2).toStringList().isEmpty());
+
+    QCOMPARE(received.at(0).at(3).toByteArray(),
+             QByteArray(">LATRY RX TEST"));
+}
+
+void AudioEngineTest::digitalRxRecoversAfterPacketLoss()
+{
+    AudioEngine engine;
+
+    engine.m_audioReady = true;
+    engine.m_decoder = std::make_unique<OpusDecoder>(
+        AudioEngine::SAMPLE_RATE,
+        AudioEngine::CHANNELS);
+
+    engine.m_jitterBuffer.setSize(48000);
+
+    QSignalSpy received(
+        &engine, &AudioEngine::ax25PacketReceived);
+
+    const std::string payload(200, 'A');
+
+    for (bool drop : {true, false}) {
+        engine.flushAudioBuffers();
+
+        LatryDigital::DigitalModeTxSource source(
+            LatryDigital::Mode::Ax25,
+            LatryDigital::encodeAx25Afsk1200(
+                {"N0CALL", 0},
+                {"APRS", 0},
+                payload));
+
+        const size_t dropIndex = source.totalFrames() * 2 / 3;
+
+        quint16 sequence = 0;
+        size_t index = 0;
+
+        while (!source.finished()) {
+            auto frame = source.nextFrame();
+            QVERIFY(!frame.empty());
+
+            const auto currentSequence = sequence++;
+
+            if (index++ == dropIndex && drop)
+                continue;
+
+            engine.processReceivedAudio(
+                QByteArray(
+                    reinterpret_cast<const char*>(frame.data()),
+                    static_cast<qsizetype>(frame.size())),
+                currentSequence);
+        }
+
+        QCOMPARE(received.count(), drop ? 0 : 1);
+    }
+
+    QCOMPARE(received.at(0).at(3).toByteArray(),
+             QByteArray(200, 'A'));
 }
 
 QTEST_GUILESS_MAIN(AudioEngineTest)

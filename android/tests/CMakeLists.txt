@@ -35,6 +35,7 @@ add_executable(tst_audio_engine
     ${CMAKE_SOURCE_DIR}/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineRecording.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineDigital.cpp
+    ${CMAKE_SOURCE_DIR}/AudioEngineDigitalRx.cpp
     ${CMAKE_SOURCE_DIR}/AudioEnginePlayback.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineFocus.cpp
     ${CMAKE_SOURCE_DIR}/AudioStreamDevice.cpp
@@ -42,6 +43,7 @@ add_executable(tst_audio_engine
     ${CMAKE_SOURCE_DIR}/AudioLimiter.cpp
     ${CMAKE_SOURCE_DIR}/OpusWrapper.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeAx25.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeAx25Rx.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeSstv.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeTxSource.cpp
     ${CMAKE_SOURCE_DIR}/Resampler.cpp
@@ -66,6 +68,7 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/AudioEngine.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineRecording.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineDigital.cpp
+    ${CMAKE_SOURCE_DIR}/AudioEngineDigitalRx.cpp
     ${CMAKE_SOURCE_DIR}/AudioEnginePlayback.cpp
     ${CMAKE_SOURCE_DIR}/AudioEngineFocus.cpp
     ${CMAKE_SOURCE_DIR}/AudioStreamDevice.cpp
@@ -73,6 +76,7 @@ add_executable(tst_reflector_client
     ${CMAKE_SOURCE_DIR}/AudioLimiter.cpp
     ${CMAKE_SOURCE_DIR}/OpusWrapper.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeAx25.cpp
+    ${CMAKE_SOURCE_DIR}/DigitalModeAx25Rx.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeSstv.cpp
     ${CMAKE_SOURCE_DIR}/DigitalModeTxSource.cpp
     ${CMAKE_SOURCE_DIR}/Resampler.cpp

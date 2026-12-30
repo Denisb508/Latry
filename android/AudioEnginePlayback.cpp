@@ -122,6 +122,7 @@ void AudioEngine::setTranscriptionPipeFd(int fd)
 void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequence)
 {
     if (!m_decoder || !m_audioReady) {
+        resetDigitalRx();
         qDebug() << "AudioEngine::processReceivedAudio - Audio not ready, skipping"
                  << "decoder:" << (m_decoder ? "OK" : "NULL")
                  << "audioReady:" << m_audioReady;
@@ -139,6 +140,7 @@ void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequ
         }
 
         if (diff > 0) {
+            resetDigitalRx();
             // Lost frames — apply PLC for up to 3 frames (60ms), skip the rest
             constexpr unsigned kMaxPlcFrames = 3;
             const unsigned plcCount = std::min(static_cast<unsigned>(diff), kMaxPlcFrames);
@@ -184,6 +186,7 @@ void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequ
 
     if (decodedSampleCount > 0) {
         m_lastDecodedFrameSamples = decodedSampleCount;
+        processDigitalRx(decodedSamples.data(), decodedSampleCount);
         applyRxGain(decodedSamples.data(), decodedSampleCount);
         updateRxMeter(decodedSamples.data(), decodedSampleCount);
 
@@ -228,6 +231,7 @@ void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequ
         // Update last audio write time
         m_lastAudioWrite = QDateTime::currentDateTime();
     } else {
+        resetDigitalRx();
         qWarning() << "Opus decode error:" << opus_strerror(decodedSampleCount);
     }
 
@@ -238,6 +242,7 @@ void AudioEngine::processReceivedAudio(const QByteArray &audioData, quint16 sequ
 void AudioEngine::flushAudioBuffers()
 {
     qDebug() << "AudioEngine::flushAudioBuffers - Starting flush";
+    resetDigitalRx();
 
     // Clear jitter buffer
     m_jitterBuffer.clear();
