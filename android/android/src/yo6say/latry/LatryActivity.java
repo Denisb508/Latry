@@ -753,13 +753,89 @@ public class LatryActivity extends QtActivity {
     }
 
     private static ToneGenerator pagerTone;
+    private static android.media.AudioTrack pagerAlarmTrack;
+
 
     private static void stopPagerTone() {
+        if (pagerAlarmTrack != null) {
+            try {
+                pagerAlarmTrack.stop();
+            } catch (RuntimeException ignored) {
+            }
+            pagerAlarmTrack.release();
+            pagerAlarmTrack = null;
+        }
+
         if (pagerTone != null) {
             pagerTone.stopTone();
             pagerTone.release();
             pagerTone = null;
         }
+    }
+
+    private static void playLoudPagerTone(Handler handler) {
+        final int rate = 48000;
+        final short[] pcm = new short[rate * 1600 / 1000];
+
+        for (int i = 0; i < pcm.length; ++i) {
+            double ms = i * 1000.0 / rate;
+            double local;
+            double length;
+
+            if (ms < 300) {
+                local = ms;
+                length = 300;
+            } else if (ms >= 480 && ms < 780) {
+                local = ms - 480;
+                length = 300;
+            } else if (ms >= 960 && ms < 1600) {
+                local = ms - 960;
+                length = 640;
+            } else {
+                continue;
+            }
+
+            double envelope = Math.min(1.0,
+                    Math.min(local / 8.0, (length - local) / 8.0));
+
+            double time = i / (double) rate;
+
+            double wave =
+                0.84 * Math.sin(2 * Math.PI * 2200 * time)
+                + 0.12 * Math.sin(2 * Math.PI * 2800 * time);
+
+            pcm[i] = (short)(32767 * envelope * wave);
+        }
+
+        final android.media.AudioTrack track =
+            new android.media.AudioTrack.Builder()
+                .setAudioAttributes(
+                    new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build())
+                .setAudioFormat(
+                    new android.media.AudioFormat.Builder()
+                        .setSampleRate(rate)
+                        .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                        .build())
+                .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.length * 2)
+                .build();
+
+        pagerAlarmTrack = track;
+
+        if (track.write(pcm, 0, pcm.length) != pcm.length)
+            throw new IllegalStateException("Pager alarm audio write failed");
+
+        track.setVolume(1.0f);
+        track.play();
+
+        handler.postDelayed(() -> {
+            if (pagerAlarmTrack == track)
+                stopPagerTone();
+        }, 1800);
     }
 
     public static void playPagerAlarm(
@@ -775,30 +851,10 @@ public class LatryActivity extends QtActivity {
 
             if (sound) {
                 try {
-                    final ToneGenerator tone = new ToneGenerator(
-                            AudioManager.STREAM_ALARM, 100);
-
-                    pagerTone = tone;
-
-                    tone.startTone(ToneGenerator.TONE_PROP_BEEP, 160);
-
-                    handler.postDelayed(() -> {
-                        if (pagerTone == tone)
-                            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 160);
-                    }, 240);
-
-                    handler.postDelayed(() -> {
-                        if (pagerTone == tone)
-                            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 240);
-                    }, 480);
-
-                    handler.postDelayed(() -> {
-                        if (pagerTone == tone)
-                            stopPagerTone();
-                    }, 850);
-
+                    playLoudPagerTone(handler);
                 } catch (RuntimeException e) {
                     Log.w(TAG, "Pager alarm failed", e);
+                    stopPagerTone();
                 }
             }
 
