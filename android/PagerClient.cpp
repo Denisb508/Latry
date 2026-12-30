@@ -13,6 +13,19 @@
 #include <QJniObject>
 #endif
 
+namespace {
+bool validMessageId(const QString &id)
+{
+    static const QRegularExpression pattern(
+        QStringLiteral("^[1-9][0-9]{0,19}$"));
+    bool ok = false;
+    const auto value = id.toULongLong(&ok);
+    const auto match = pattern.match(id);
+    return ok && value > 0 && match.hasMatch() &&
+           match.capturedLength() == id.size();
+}
+}
+
 PagerClient::PagerClient(QObject *parent)
     : QObject(parent)
 {
@@ -52,6 +65,18 @@ int PagerClient::unreadCount() const
             ++count;
     }
 
+    return count;
+}
+
+int PagerClient::pendingAcknowledgementCount() const
+{
+    int count = 0;
+    for (const auto &value : m_inbox) {
+        const auto message = value.toMap();
+        if (message.value("require_ack").toBool() &&
+            message.value("acknowledged_at").isNull())
+            ++count;
+    }
     return count;
 }
 
@@ -95,6 +120,7 @@ void PagerClient::resetState()
 
     m_inbox.clear();
     m_outbox.clear();
+    clearRecipientStatuses();
     m_sendTgs.clear();
     m_receiveTgs.clear();
     m_onlineUsers.clear();
@@ -253,6 +279,9 @@ void PagerClient::refreshHistory()
 {
     enqueue({{"action", "inbox"}});
     enqueue({{"action", "outbox"}});
+
+    if (!m_recipientStatusMessageId.isEmpty())
+        refreshRecipientStatuses(m_recipientStatusMessageId);
 }
 
 void PagerClient::refreshOnline(int tg)
@@ -277,6 +306,19 @@ bool PagerClient::sendMessage(
     const QString &recipients,
     const QString &message)
 {
+    return sendMessageWithOptions(
+        tg, mode, recipients, message, true, false, QString());
+}
+
+bool PagerClient::sendMessageWithOptions(
+    int tg,
+    const QString &mode,
+    const QString &recipients,
+    const QString &message,
+    bool requireDeliveryReceipt,
+    bool requireAck,
+    const QString &replyToMessageId)
+{
     if (m_sendBusy || m_token.isEmpty() || !m_verified)
         return false;
 
@@ -285,6 +327,12 @@ bool PagerClient::sendMessage(
         message.size() > 240) {
 
         setStatus(tr("Invalid Pager message"));
+        return false;
+    }
+
+    if (!replyToMessageId.isEmpty() &&
+        (!validMessageId(replyToMessageId) || mode != "individual")) {
+        setStatus(tr("Invalid reply reference"));
         return false;
     }
 
@@ -304,8 +352,13 @@ bool PagerClient::sendMessage(
         {"tg", tg},
         {"mode", mode},
         {"message", message.trimmed()},
+        {"require_delivery_receipt", requireDeliveryReceipt},
+        {"require_ack", requireAck},
         {"recipients", QJsonArray::fromStringList(targets)}
     };
+
+    if (!replyToMessageId.isEmpty())
+        job.insert("reply_to_message_id", replyToMessageId);
 
     const QByteArray fingerprint =
         QJsonDocument(job).toJson(QJsonDocument::Compact);
@@ -328,6 +381,57 @@ bool PagerClient::sendMessage(
     }
 
     return true;
+}
+
+void PagerClient::clearRecipientStatuses()
+{
+    for (qsizetype i = m_queue.size(); i > 0; --i) {
+        if (m_queue.at(i - 1).value("action").toString() == "recipient_status")
+            m_queue.removeAt(i - 1);
+    }
+
+    m_recipientStatusMessageId.clear();
+    m_recipientStatuses.clear();
+    m_recipientStatusError.clear();
+    m_recipientStatusBusy = false;
+    emit recipientStatusesChanged();
+}
+
+void PagerClient::refreshRecipientStatuses(const QString &messageId)
+{
+    const QString id = messageId;
+    if (!validMessageId(id)) {
+        clearRecipientStatuses();
+        setStatus(tr("Invalid message ID"));
+        return;
+    }
+
+    if (m_recipientStatusMessageId != id) {
+        for (qsizetype i = m_queue.size(); i > 0; --i) {
+            if (m_queue.at(i - 1).value("action").toString() == "recipient_status")
+                m_queue.removeAt(i - 1);
+        }
+
+        m_recipientStatuses.clear();
+        m_recipientStatusMessageId = id;
+    }
+
+    m_recipientStatusBusy = true;
+    m_recipientStatusError.clear();
+    emit recipientStatusesChanged();
+
+    if (m_recipientStatusMessageId != id)
+        return;
+
+    if (!enqueue({
+        {"action", "recipient_status"},
+        {"message_id", id}
+    })) {
+        m_recipientStatuses.clear();
+        m_recipientStatusBusy = false;
+        m_recipientStatusError = tr("Pager unavailable or queue busy");
+        emit recipientStatusesChanged();
+    }
 }
 
 void PagerClient::acknowledge(const QString &messageId)
@@ -418,7 +522,17 @@ void PagerClient::pump()
             if (error.isEmpty())
                 error = tr("Pager connection failed (%1)").arg(http);
 
-            setStatus(error);
+            if (action == "recipient_status") {
+                if (job.value("message_id").toString() ==
+                    m_recipientStatusMessageId) {
+                    m_recipientStatuses.clear();
+                    m_recipientStatusBusy = false;
+                    m_recipientStatusError = error;
+                    emit recipientStatusesChanged();
+                }
+            } else {
+                setStatus(error);
+            }
 
             if (action == "send") {
                 setSendBusy(false);
@@ -477,6 +591,26 @@ void PagerClient::applyResult(
             m_outbox = messages;
             emit outboxChanged();
         }
+
+    } else if (action == "recipient_status") {
+        const QString id = job.value("message_id").toString();
+
+        if (id != m_recipientStatusMessageId)
+            return;
+
+        m_recipientStatusBusy = false;
+
+        if (result.value("message_id").toString() != id ||
+            !result.value("recipients").isArray()) {
+            m_recipientStatuses.clear();
+            m_recipientStatusError = tr("Invalid Pager response");
+        } else {
+            m_recipientStatusError.clear();
+            m_recipientStatuses =
+                result.value("recipients").toArray().toVariantList();
+        }
+
+        emit recipientStatusesChanged();
 
     } else if (action == "online") {
         if (job.value("tg").toInt() != m_onlineTg)

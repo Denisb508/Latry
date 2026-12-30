@@ -117,10 +117,23 @@ function request(int $n, string $mode, int $tg, array $targets): array
 $cq = request(1, 'cq', 32799, []);
 $r = pagerSend($db, $a, $cq);
 
-check($r['recipient_count'] === 1,
-      'CQ reaches selected TG only');
+check($r['recipient_count'] === 3,
+      'CQ queues all authorized users');
 
 $id = $r['message_id'];
+
+check(pagerInbox($db, $b, true) === [],
+      'CQ waits for next sync');
+
+check(pagerInbox($db, $d, true) === [],
+      'Offline CQ waits on server');
+
+$out = pagerOutbox($db, $a);
+
+check($out[0]['queued_count'] === 3,
+      'Three CQ recipients queued');
+
+pagerPresence($db, $b, 102, 32799);
 
 $inbox = pagerInbox($db, $b, true);
 
@@ -133,7 +146,38 @@ check(pagerInbox($db, $c) === [],
 
 expectProblem(404,
     fn() => pagerAcknowledge($db, $c, $id, 'acknowledged'),
+    'Unreleased CQ cannot be acknowledged');
+
+expectProblem(404,
+    fn() => pagerAcknowledge($db, $a, $id, 'acknowledged'),
     'Non-recipient cannot acknowledge');
+
+pagerPresence($db, $c, 103, 32720);
+
+check(pagerInbox($db, $c, true) === [],
+      'Wrong TG keeps CQ queued');
+
+pagerPresence($db, $c, 103, 32799);
+
+check(count(pagerInbox($db, $c, true)) === 1,
+      'CQ released after TG change');
+
+pagerPresence($db, $d, 104, 32799);
+
+check(count(pagerInbox($db, $d, true)) === 1,
+      'Offline user receives CQ on connection');
+
+pagerAcknowledge($db, $d, $id, 'delivered');
+pagerPresence($db, $d, 104, 0);
+pagerPresence($db, $d, 104, 32799);
+
+check(pagerInbox($db, $d, true) === [],
+      'Reconnect does not redeliver confirmed delivery');
+
+$out = pagerOutbox($db, $a);
+
+check($out[0]['queued_count'] === 0,
+      'All CQ recipients released');
 
 pagerAcknowledge($db, $b, $id, 'delivered');
 
@@ -144,7 +188,7 @@ pagerAcknowledge($db, $b, $id, 'acknowledged');
 
 $out = pagerOutbox($db, $a);
 
-check($out[0]['delivered_count'] === 1 &&
+check($out[0]['delivered_count'] === 2 &&
       $out[0]['acknowledged_count'] === 1,
       'Sender sees acknowledgement');
 
@@ -197,5 +241,349 @@ expectProblem(429,
         $db, $a, request(8, 'individual', 32799, ['PAGERTEST-B'])
     ),
     'Rate limit');
+
+
+// Receipt options: isolated from previous rate-limit tests.
+
+$db->query("DELETE FROM app_pager_messages");
+
+$n = 100;
+
+foreach ([false, true] as $delivery) {
+    foreach ([false, true] as $ack) {
+
+        $input = request(
+            $n++, 'individual', 32799, ['PAGERTEST-B']
+        );
+
+        $input['require_delivery_receipt'] = $delivery;
+        $input['require_ack'] = $ack;
+
+        $sent = pagerSend($db, $a, $input);
+        $id = $sent['message_id'];
+
+        $inbox = pagerInbox($db, $b, true);
+
+        check(count($inbox) === 1 &&
+              $inbox[0]['message_id'] === $id &&
+              $inbox[0]['require_delivery_receipt'] === $delivery &&
+              $inbox[0]['require_ack'] === $ack,
+              'Inbox receipt flags ' .
+              (int)$delivery . '/' . (int)$ack);
+
+        $out = pagerOutbox($db, $a);
+
+        check($out[0]['message_id'] === $id &&
+              $out[0]['require_delivery_receipt'] === $delivery &&
+              $out[0]['require_ack'] === $ack,
+              'Outbox receipt flags ' .
+              (int)$delivery . '/' . (int)$ack);
+
+        $retry = pagerSend($db, $a, $input);
+
+        check($retry['duplicate'] === true &&
+              $retry['message_id'] === $id,
+              'Receipt retry is idempotent');
+
+        $changed = $input;
+        $changed['require_ack'] = !$ack;
+
+        expectProblem(
+            409,
+            fn() => pagerSend($db, $a, $changed),
+            'Changed receipt flag rejected'
+        );
+
+        pagerAcknowledge($db, $b, $id, 'delivered');
+
+        $out = pagerOutbox($db, $a);
+
+        check($out[0]['delivered_count'] === 1 &&
+              $out[0]['acknowledged_count'] === 0,
+              'Delivery does not imply user acknowledgement');
+
+        pagerAcknowledge($db, $b, $id, 'acknowledged');
+
+        $out = pagerOutbox($db, $a);
+
+        check($out[0]['acknowledged_count'] === 1,
+              'Manual acknowledgement recorded');
+
+        check(pagerInbox($db, $b, true) === [],
+              'Delivered message not pending');
+    }
+}
+
+$invalid = request(
+    200, 'individual', 32799, ['PAGERTEST-B']
+);
+
+$invalid['require_ack'] = 'true';
+
+expectProblem(
+    400,
+    fn() => pagerSend($db, $a, $invalid),
+    'Invalid receipt option rejected'
+);
+
+$invalid['require_ack'] = true;
+$invalid['require_delivery_receipt'] = 1;
+
+expectProblem(
+    400,
+    fn() => pagerSend($db, $a, $invalid),
+    'Invalid delivery option rejected'
+);
+
+$legacy = pagerSend(
+    $db, $a,
+    request(201, 'individual', 32799, ['PAGERTEST-B'])
+);
+
+$out = pagerOutbox($db, $a);
+
+check($out[0]['message_id'] === $legacy['message_id'] &&
+      $out[0]['require_delivery_receipt'] === true &&
+      $out[0]['require_ack'] === false,
+      'Legacy client defaults preserved');
+
+echo "PAGER RECEIPT TESTS: PASS\n";
+
+
+// ===== REPLY AND AUTOMATIC ACK =====
+
+$db->query("DELETE FROM app_pager_messages");
+$db->query("DELETE FROM app_pager_presence");
+
+$original = request(300, 'cq', 32799, []);
+$original['require_ack'] = true;
+$original['require_delivery_receipt'] = true;
+
+$sent = pagerSend($db, $a, $original);
+$originalId = $sent['message_id'];
+
+check($sent['recipient_count'] === 3,
+      'Reply test CQ queued');
+
+pagerPresence($db, $b, 102, 32799);
+
+$reply = request(
+    301, 'individual', 32799, ['PAGERTEST-A']
+);
+
+$reply['message'] = 'Sporočilo prejeto.';
+$reply['reply_to_message_id'] = $originalId;
+$reply['require_delivery_receipt'] = true;
+$reply['require_ack'] = false;
+
+// Unauthorized user cannot reply.
+
+expectProblem(
+    404,
+    fn() => pagerSend($db, $c, $reply),
+    'Unreleased CQ reply rejected'
+);
+
+$wrong = $reply;
+$wrong['recipients'] = ['PAGERTEST-D'];
+
+expectProblem(
+    422,
+    fn() => pagerSend($db, $b, $wrong),
+    'Reply to wrong recipient rejected'
+);
+
+$wrong = $reply;
+$wrong['tg'] = 32720;
+
+expectProblem(
+    404,
+    fn() => pagerSend($db, $b, $wrong),
+    'Reply on wrong TG rejected'
+);
+
+$out = pagerOutbox($db, $a);
+
+check($out[0]['acknowledged_count'] === 0,
+      'Rejected replies do not acknowledge original');
+
+// Valid reply.
+
+$response = pagerSend($db, $b, $reply);
+$replyId = $response['message_id'];
+
+check($response['recipient_count'] === 1,
+      'Reply reaches original sender only');
+
+$inbox = pagerInbox($db, $a, true);
+
+check(count($inbox) === 1 &&
+      $inbox[0]['message_id'] === $replyId &&
+      $inbox[0]['reply_to_message_id'] === $originalId &&
+      $inbox[0]['message'] === 'Sporočilo prejeto.',
+      'Reply references original message');
+
+$out = pagerOutbox($db, $a);
+
+check($out[0]['delivered_count'] === 1 &&
+      $out[0]['acknowledged_count'] === 1 &&
+      $out[0]['queued_count'] === 2,
+      'Reply acknowledges only responding CQ recipient');
+
+check(pagerInbox($db, $b, true) === [],
+      'Reply marks original as delivered');
+
+$retry = pagerSend($db, $b, $reply);
+
+check($retry['duplicate'] === true &&
+      $retry['message_id'] === $replyId,
+      'Reply retry is idempotent');
+
+$changed = $reply;
+$changed['reply_to_message_id'] = null;
+
+expectProblem(
+    409,
+    fn() => pagerSend($db, $b, $changed),
+    'Changed reply reference rejected'
+);
+
+pagerAcknowledge($db, $a, $replyId, 'delivered');
+
+check(pagerInbox($db, $a, true) === [],
+      'Reply delivery acknowledged');
+
+echo "PAGER REPLY TESTS: PASS\n";
+
+
+// ===== RECIPIENT STATUS TESTS =====
+
+function statusDetails(
+    mysqli $db,
+    array $actor,
+    string $id
+): array {
+    $result = pagerDispatch($db, $actor, null, [
+        'action' => 'recipient_status',
+        'message_id' => $id
+    ]);
+
+    return array_column(
+        $result['recipients'], null, 'callsign'
+    );
+}
+
+$statuses = statusDetails($db, $a, $originalId);
+
+check(count($statuses) === 3,
+      'All CQ recipient statuses available');
+
+check($statuses['PAGERTEST-B']['status'] === 'replied' &&
+      $statuses['PAGERTEST-B']['replied_at'] !== null,
+      'Reply status and timestamp');
+
+check($statuses['PAGERTEST-C']['status'] === 'queued' &&
+      $statuses['PAGERTEST-D']['status'] === 'queued',
+      'Offline recipients show queued');
+
+pagerPresence($db, $c, 103, 32799);
+
+$statuses = statusDetails($db, $a, $originalId);
+
+check($statuses['PAGERTEST-C']['status'] === 'pending_delivery' &&
+      $statuses['PAGERTEST-C']['released_at'] !== null,
+      'Released recipient awaits delivery');
+
+pagerAcknowledge($db, $c, $originalId, 'delivered');
+
+$statuses = statusDetails($db, $a, $originalId);
+
+check($statuses['PAGERTEST-C']['status'] === 'delivered' &&
+      $statuses['PAGERTEST-C']['delivered_at'] !== null,
+      'Delivered status and timestamp');
+
+pagerAcknowledge($db, $c, $originalId, 'acknowledged');
+
+$statuses = statusDetails($db, $a, $originalId);
+
+check($statuses['PAGERTEST-C']['status'] === 'acknowledged' &&
+      $statuses['PAGERTEST-C']['acknowledged_at'] !== null,
+      'Acknowledged status and timestamp');
+
+$out = pagerOutbox($db, $a);
+
+check($out[0]['recipient_count'] === 3 &&
+      $out[0]['queued_count'] === 1 &&
+      $out[0]['delivered_count'] === 2 &&
+      $out[0]['acknowledged_count'] === 2 &&
+      $out[0]['replied_count'] === 1,
+      'Outbox aggregate status counts');
+
+$secondReply = $reply;
+$secondReply['request_id'] = 'pager-test-000302';
+$secondReply['message'] = 'Drugi odgovor.';
+
+pagerSend($db, $b, $secondReply);
+
+$out = pagerOutbox($db, $a);
+
+check($out[0]['replied_count'] === 1,
+      'Multiple replies count as one responding recipient');
+
+expectProblem(
+    404,
+    fn() => statusDetails($db, $b, $originalId),
+    'Recipient cannot inspect other recipients'
+);
+
+expectProblem(
+    404,
+    fn() => statusDetails($db, $d, $replyId),
+    'Unrelated user cannot inspect status'
+);
+
+expectProblem(
+    400,
+    fn() => statusDetails($db, $a, '0'),
+    'Invalid message ID rejected'
+);
+
+expectProblem(
+    400,
+    fn() => statusDetails($db, $a, '18446744073709551616'),
+    'Overflow message ID rejected'
+);
+
+expectProblem(
+    404,
+    fn() => statusDetails($db, $a, '18446744073709551615'),
+    'Nonexistent message rejected'
+);
+
+// Protected TG access revocation.
+
+$hidden = pagerSend(
+    $db, $a,
+    request(303, 'individual', 100, ['PAGERTEST-B'])
+);
+
+check(count(statusDetails(
+    $db, $a, $hidden['message_id']
+)) === 1, 'Authorized hidden TG status');
+
+$db->query("
+    DELETE FROM hidden_tg_permissions
+    WHERE scope='client'
+      AND target_id='PAGERTEST-A'
+      AND tg=100
+");
+
+expectProblem(
+    404,
+    fn() => statusDetails($db, $a, $hidden['message_id']),
+    'Revoked TG permission blocks status access'
+);
+
+echo "PAGER RECIPIENT STATUS TESTS: PASS\n";
 
 echo "PAGER FUNCTIONAL TESTS: PASS\n";

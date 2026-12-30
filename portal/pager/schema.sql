@@ -5,6 +5,9 @@ CREATE TABLE IF NOT EXISTS app_pager_messages (
     tg INT UNSIGNED NOT NULL,
     mode ENUM('cq','individual','group') NOT NULL,
     body VARCHAR(240) NOT NULL,
+    require_delivery_receipt TINYINT(1) NOT NULL DEFAULT 1,
+    require_ack TINYINT(1) NOT NULL DEFAULT 0,
+    reply_to_message_id BIGINT UNSIGNED DEFAULT NULL,
     request_id VARCHAR(64) CHARACTER SET ascii
         COLLATE ascii_bin NOT NULL,
     created_at DATETIME(6) NOT NULL
@@ -12,13 +15,15 @@ CREATE TABLE IF NOT EXISTS app_pager_messages (
     PRIMARY KEY (id),
     UNIQUE KEY uq_sender_request (sender_user_id, request_id),
     KEY idx_sender (sender_user_id, id),
-    KEY idx_tg (tg, id)
+    KEY idx_tg (tg, id),
+    KEY idx_reply (reply_to_message_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS app_pager_recipients (
     message_id BIGINT UNSIGNED NOT NULL,
     recipient_user_id INT UNSIGNED NOT NULL,
     recipient_callsign VARCHAR(32) NOT NULL,
+    released_at DATETIME(6) DEFAULT NULL,
     delivered_at DATETIME(6) DEFAULT NULL,
     acknowledged_at DATETIME(6) DEFAULT NULL,
     PRIMARY KEY (message_id, recipient_user_id),

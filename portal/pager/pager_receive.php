@@ -41,6 +41,20 @@ function pagerPresence(
     $stmt->bind_param('iii', $tokenId, $uid, $tg);
     $stmt->execute();
     $stmt->close();
+
+    $stmt = $db->prepare("
+        UPDATE app_pager_recipients r
+        JOIN app_pager_messages m ON m.id=r.message_id
+        SET r.released_at=UTC_TIMESTAMP(6)
+        WHERE r.recipient_user_id=?
+          AND m.tg=?
+          AND m.mode='cq'
+          AND r.released_at IS NULL
+    ");
+
+    $stmt->bind_param('ii', $uid, $tg);
+    $stmt->execute();
+    $stmt->close();
 }
 
 function pagerInbox(
@@ -70,6 +84,9 @@ function pagerInbox(
                m.tg,
                m.mode,
                m.body AS message,
+               m.require_delivery_receipt,
+               m.require_ack,
+               m.reply_to_message_id,
                m.created_at,
                r.delivered_at,
                r.acknowledged_at
@@ -77,6 +94,10 @@ function pagerInbox(
         JOIN app_pager_messages m ON m.id=r.message_id
         WHERE r.recipient_user_id=?
           AND m.tg IN ($allowed)
+          AND (
+              m.mode<>'cq'
+              OR r.released_at IS NOT NULL
+          )
           $pending
         ORDER BY m.id $order
         LIMIT 100
@@ -90,6 +111,13 @@ function pagerInbox(
 
     while ($row = $result->fetch_assoc()) {
         $row['message_id'] = (string)$row['message_id'];
+        $row['require_delivery_receipt'] =
+            (bool)$row['require_delivery_receipt'];
+        $row['require_ack'] =
+            (bool)$row['require_ack'];
+        $row['reply_to_message_id'] =
+            $row['reply_to_message_id'] === null
+            ? null : (string)$row['reply_to_message_id'];
         $row['tg'] = (int)$row['tg'];
         $messages[] = $row;
     }
@@ -117,6 +145,10 @@ function pagerAcknowledge(
         FROM app_pager_messages m
         JOIN app_pager_recipients r ON r.message_id=m.id
         WHERE m.id=? AND r.recipient_user_id=?
+          AND (
+              m.mode<>'cq'
+              OR r.released_at IS NOT NULL
+          )
     ");
 
     $stmt->bind_param('si', $messageId, $uid);

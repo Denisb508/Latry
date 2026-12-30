@@ -20,6 +20,16 @@ function pagerSend(mysqli $db, array $actor, array $input): array
     $body = $input['message'] ?? null;
     $requestId = $input['request_id'] ?? null;
 
+    $deliveryReceipt = $input['require_delivery_receipt'] ?? true;
+    $requireAck = $input['require_ack'] ?? false;
+
+    if (!is_bool($deliveryReceipt) || !is_bool($requireAck)) {
+        throw new PagerProblem(400, 'Invalid receipt options');
+    }
+
+    $deliveryReceipt = (int)$deliveryReceipt;
+    $requireAck = (int)$requireAck;
+
     if (!is_int($tg) || $tg < 1 || $tg > 2147483647 ||
         !in_array($mode, ['cq', 'individual', 'group'], true) ||
         !is_string($body) ||
@@ -68,6 +78,18 @@ function pagerSend(mysqli $db, array $actor, array $input): array
         throw new PagerProblem(400, 'Invalid recipient count');
     }
 
+    $replyId = $input['reply_to_message_id'] ?? null;
+
+    if ($replyId !== null) {
+        if ((!is_string($replyId) && !is_int($replyId)) ||
+            !preg_match('/^[1-9][0-9]{0,19}$/D', (string)$replyId) ||
+            $mode !== 'individual') {
+            throw new PagerProblem(400, 'Invalid reply reference');
+        }
+
+        $replyId = (string)$replyId;
+    }
+
     $senderId = (int)$actor['user_id'];
 
     $db->begin_transaction();
@@ -89,7 +111,9 @@ function pagerSend(mysqli $db, array $actor, array $input): array
 
         // Idempotent retry: same request cannot transmit twice.
         $stmt = $db->prepare("
-            SELECT id, tg, mode, body
+            SELECT id, tg, mode, body,
+                   require_delivery_receipt, require_ack,
+                   reply_to_message_id
             FROM app_pager_messages
             WHERE sender_user_id=? AND request_id=?
         ");
@@ -104,7 +128,12 @@ function pagerSend(mysqli $db, array $actor, array $input): array
 
             if ((int)$previous['tg'] !== $tg ||
                 $previous['mode'] !== $mode ||
-                $previous['body'] !== $body) {
+                $previous['body'] !== $body ||
+                (int)$previous['require_delivery_receipt'] !== $deliveryReceipt ||
+                (int)$previous['require_ack'] !== $requireAck ||
+                ($previous['reply_to_message_id'] === null
+                    ? null
+                    : (string)$previous['reply_to_message_id']) !== $replyId) {
                 throw new PagerProblem(409, 'Request ID already used');
             }
 
@@ -156,25 +185,53 @@ function pagerSend(mysqli $db, array $actor, array $input): array
             throw new PagerProblem(429, 'Too many messages');
         }
 
+        $originalSenderId = null;
+
+        if ($replyId !== null) {
+            $stmt = $db->prepare("
+                SELECT m.sender_user_id, m.tg
+                FROM app_pager_messages m
+                JOIN app_pager_recipients r
+                  ON r.message_id=m.id
+                WHERE m.id=?
+                  AND r.recipient_user_id=?
+                  AND (
+                      m.mode<>'cq'
+                      OR r.released_at IS NOT NULL
+                  )
+                FOR UPDATE
+            ");
+
+            $stmt->bind_param('si', $replyId, $senderId);
+            $stmt->execute();
+            $original = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$original ||
+                (int)$original['tg'] !== $tg ||
+                !pagerCanUseTg($db, $sender, $tg, false)) {
+                throw new PagerProblem(404, 'Original message unavailable');
+            }
+
+            $originalSenderId = (int)$original['sender_user_id'];
+        }
+
         $ids = [];
 
         if ($mode === 'cq') {
             $stmt = $db->prepare("
-                SELECT DISTINCT p.user_id
-                FROM app_pager_presence p
-                JOIN app_tokens t
-                  ON t.id=p.token_id
-                 AND t.user_id=p.user_id
-                WHERE p.tg=?
-                  AND p.user_id<>?
-                  AND p.last_seen >=
-                      UTC_TIMESTAMP(6) - INTERVAL 45 SECOND
+                SELECT DISTINCT u.id AS user_id
+                FROM app_users u
+                JOIN app_tokens t ON t.user_id=u.id
+                WHERE u.id<>?
+                  AND u.enabled=1
+                  AND u.deleted_at IS NULL
                   AND t.enabled=1
                   AND t.deleted_at IS NULL
                   AND (t.expires_at IS NULL OR t.expires_at>NOW())
             ");
 
-            $stmt->bind_param('ii', $tg, $senderId);
+            $stmt->bind_param('i', $senderId);
             $stmt->execute();
             $result = $stmt->get_result();
 
@@ -207,6 +264,12 @@ function pagerSend(mysqli $db, array $actor, array $input): array
             $stmt->close();
         }
 
+        if ($replyId !== null &&
+            (count($ids) !== 1 ||
+             (int)reset($ids) !== $originalSenderId)) {
+            throw new PagerProblem(422, 'Invalid reply recipient');
+        }
+
         $recipients = [];
 
         foreach (array_unique($ids) as $id) {
@@ -234,18 +297,23 @@ function pagerSend(mysqli $db, array $actor, array $input): array
         $stmt = $db->prepare("
             INSERT INTO app_pager_messages
                 (sender_user_id, sender_callsign, tg,
-                 mode, body, request_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
+                 mode, body, request_id,
+                 require_delivery_receipt, require_ack,
+                 reply_to_message_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
         ");
 
         $stmt->bind_param(
-            'isisss',
+            'isisssiis',
             $senderId,
             $callsign,
             $tg,
             $mode,
             $body,
-            $requestId
+            $requestId,
+            $deliveryReceipt,
+            $requireAck,
+            $replyId
         );
 
         $stmt->execute();
@@ -267,6 +335,25 @@ function pagerSend(mysqli $db, array $actor, array $input): array
         }
 
         $stmt->close();
+
+        if ($replyId !== null) {
+            $stmt = $db->prepare("
+                UPDATE app_pager_recipients
+                SET delivered_at=COALESCE(
+                        delivered_at, UTC_TIMESTAMP(6)
+                    ),
+                    acknowledged_at=COALESCE(
+                        acknowledged_at, UTC_TIMESTAMP(6)
+                    )
+                WHERE message_id=?
+                  AND recipient_user_id=?
+            ");
+
+            $stmt->bind_param('si', $replyId, $senderId);
+            $stmt->execute();
+            $stmt->close();
+        }
+
         $db->commit();
 
         return [

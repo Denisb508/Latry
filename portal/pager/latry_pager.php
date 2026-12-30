@@ -2,6 +2,11 @@
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
+
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
 header('Cache-Control: no-store');
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -81,6 +86,16 @@ button:disabled{opacity:.5;cursor:not-allowed}
 .message:first-child{border-top:0}
 .message button{font-size:12px;padding:7px 10px}
 .badge{color:#80d9a7;font-size:12px;font-weight:600}
+.receipt-options label{display:flex;align-items:center;gap:8px;font-weight:500}
+.receipt-options input{width:auto;padding:0;accent-color:#3978d6}
+.reply-context{border-left:3px solid #8ab9f8;background:#101721;padding:10px;margin:12px 0}
+.message button{margin:4px 6px 0 0}
+.recipient-status-panel{background:#101721;border:1px solid #46566a;border-radius:8px;padding:12px;margin-bottom:12px}
+.recipient-status-row{border-top:1px solid #354354;padding:10px 0}
+.recipient-status-row:first-child{margin-top:10px}
+.recipient-status-row .row{flex-wrap:wrap}
+.delivery-info{color:#8ab9f8}
+.delivery-wait{color:#e6c176}
 @media(max-width:700px){.grid{grid-template-columns:1fr}main{padding:12px}}
 </style>
 </head>
@@ -114,7 +129,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <select id="mode">
     <option value="individual">Individual</option>
     <option value="group">Group</option>
-    <option value="cq">CQ – vsi aktivni na TG</option>
+    <option value="cq">CQ – vsi upravičeni na TG, tudi offline</option>
 </select>
 
 <div id="recipient-area">
@@ -128,9 +143,23 @@ button:disabled{opacity:.5;cursor:not-allowed}
            maxlength="700" autocomplete="off">
 </div>
 
+<div id="reply-context" class="reply-context" hidden>
+    <div class="row">
+        <strong id="reply-label"></strong>
+        <button id="cancel-reply" type="button">Prekliči odgovor</button>
+    </div>
+</div>
+
 <label for="message">Sporočilo</label>
 <textarea id="message" maxlength="240" required
           placeholder="Vpiši sporočilo..."></textarea>
+
+<div class="receipt-options">
+    <label><input id="delivery-receipt" type="checkbox" checked>
+        Zahtevaj potrdilo o dostavi</label>
+    <label><input id="require-ack" type="checkbox" checked>
+        Zahtevaj potrditev prejema</label>
+</div>
 
 <div class="row" style="margin-top:12px">
     <span class="muted" id="counter">0 / 240</span>
@@ -148,10 +177,19 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <section class="card">
         <h2>Prejeto</h2>
         <div id="inbox"></div>
+        <div id="inbox-delivery-note" class="muted" role="status"></div>
     </section>
 
     <section class="card">
         <h2>Poslano</h2>
+        <div id="recipient-status-panel" class="recipient-status-panel" hidden>
+            <div class="row">
+                <strong id="recipient-status-title">Prejemniki</strong>
+                <button id="recipient-status-close" type="button">Zapri</button>
+            </div>
+            <p id="recipient-status-message" class="muted" style="overflow-wrap:anywhere"></p>
+            <div id="recipient-status-list"></div>
+        </div>
         <div id="outbox"></div>
     </section>
 </div>
@@ -163,6 +201,10 @@ const $ = id => document.getElementById(id);
 const csrf = document.querySelector('meta[name="pager-csrf"]').content;
 let pendingRequest = null;
 let refreshing = false;
+let sending = false;
+let replyContext = null;
+let selectedStatusId = null;
+let statusVersion = 0;
 
 async function api(action, data = {}) {
     const response = await fetch('/portal_pager_api.php', {
@@ -203,6 +245,108 @@ function localTime(value) {
         ? value : date.toLocaleString('sl-SI');
 }
 
+function canReply(m) {
+    return [...$('tg').options].some(o => o.value === String(m.tg));
+}
+
+function beginReply(m) {
+    if (sending || !canReply(m)) return;
+
+    if ($('message').value.trim() &&
+        !confirm('Zavržem trenutni osnutek in napišem odgovor?')) return;
+
+    replyContext = {id: String(m.message_id)};
+    $('tg').value = String(m.tg);
+    $('mode').value = 'individual';
+    $('recipients').value = m.sender;
+    $('reply-label').textContent =
+        'Odgovor: ' + m.sender + ' · TG ' + m.tg;
+    $('reply-context').hidden = false;
+
+    $('message').value = '';
+    $('message').oninput();
+
+    updateComposer();
+    $('message').focus();
+}
+
+function clearReply() {
+    if (replyContext) {
+        $('recipients').value = '';
+    }
+    replyContext = null;
+    $('reply-context').hidden = true;
+    updateComposer();
+}
+
+const recipientStatusLabels = {
+    queued: ['Čaka na TG', 'delivery-wait'],
+    pending_delivery: ['Čaka na dostavo', 'delivery-wait'],
+    delivered: ['Dostavljeno', 'delivery-info'],
+    acknowledged: ['Potrjeno', 'badge'],
+    replied: ['Odgovoril', 'badge']
+};
+
+async function loadRecipientStatuses(id) {
+    const version = ++statusVersion;
+
+    try {
+        const result = await api('recipient_status', {message_id: id});
+
+        if (selectedStatusId !== id || version !== statusVersion) return;
+
+        const list = $('recipient-status-list');
+        list.replaceChildren();
+
+        for (const r of result.recipients) {
+            const item = node('div', '', 'recipient-status-row');
+            const line = node('div', '', 'row');
+            const label = Object.prototype.hasOwnProperty.call(
+                recipientStatusLabels, r.status
+            ) ? recipientStatusLabels[r.status] : ['Neznano', 'muted'];
+
+            line.append(node('strong', r.callsign));
+            line.append(node('span', label[0], label[1]));
+            item.append(line);
+
+            const time = r.replied_at || r.acknowledged_at ||
+                         r.delivered_at || r.released_at;
+
+            if (time) {
+                item.append(node('div', localTime(time), 'muted'));
+            }
+
+            list.append(item);
+        }
+
+        if (!result.recipients.length) {
+            list.append(node('span', 'Ni prejemnikov.', 'muted'));
+        }
+    } catch (e) {
+        if (selectedStatusId === id && version === statusVersion) {
+            $('recipient-status-list').textContent = e.message;
+        }
+    }
+}
+
+function showRecipientStatuses(message) {
+    selectedStatusId = String(message.message_id);
+    $('recipient-status-title').textContent =
+        'Prejemniki · TG ' + message.tg;
+    $('recipient-status-message').textContent = message.message;
+    $('recipient-status-list').textContent = 'Nalaganje...';
+    $('recipient-status-panel').hidden = false;
+    $('recipient-status-panel').scrollIntoView({block: 'nearest'});
+    loadRecipientStatuses(selectedStatusId);
+}
+
+$('recipient-status-close').onclick = () => {
+    selectedStatusId = null;
+    statusVersion++;
+    $('recipient-status-panel').hidden = true;
+    $('recipient-status-list').replaceChildren();
+};
+
 function renderMessages(id, messages, incoming) {
     const container = $(id);
     container.replaceChildren();
@@ -222,7 +366,15 @@ function renderMessages(id, messages, incoming) {
         card.append(node('div', localTime(m.created_at), 'muted'));
         card.append(node('p', m.message));
 
+        if (m.reply_to_message_id) {
+            card.append(node('div', 'Odgovor na sporočilo', 'muted'));
+        }
+
         if (incoming) {
+            if (m.require_ack && !m.acknowledged_at) {
+                card.append(node('div',
+                    'Zahtevana potrditev prejema', 'badge'));
+            }
             if (m.acknowledged_at) {
                 card.append(node('span', 'Potrjeno', 'badge'));
             } else {
@@ -242,13 +394,40 @@ function renderMessages(id, messages, incoming) {
                 };
                 card.append(button);
             }
+
+            if (canReply(m)) {
+                const reply = node('button', 'Odgovori');
+                reply.type = 'button';
+                reply.onclick = () => beginReply(m);
+                card.append(reply);
+
+            }
         } else {
-            card.append(node('span',
+            const pending = Math.max(0,
+                m.recipient_count - m.queued_count - m.delivered_count);
+
+            card.append(node('div',
+                'Čaka na TG: ' + m.queued_count +
+                ' · Čaka na dostavo: ' + pending, 'muted'));
+
+            card.append(node('div',
                 'Dostavljeno: ' + m.delivered_count + '/' +
                 m.recipient_count + ' · Potrjeno: ' +
-                m.acknowledged_count + '/' + m.recipient_count,
-                'badge'
-            ));
+                m.acknowledged_count + '/' + m.recipient_count +
+                ' · Odgovorilo: ' + m.replied_count, 'badge'));
+
+            const requested = [];
+            if (m.require_delivery_receipt) requested.push('dostava');
+            if (m.require_ack) requested.push('prejem');
+
+            card.append(node('div', requested.length
+                ? 'Zahtevano potrdilo: ' + requested.join(', ')
+                : 'Brez zahtevanih potrdil', 'muted'));
+
+            const details = node('button', 'Prejemniki');
+            details.type = 'button';
+            details.onclick = () => showRecipientStatuses(m);
+            card.append(details);
         }
 
         container.append(card);
@@ -273,21 +452,50 @@ async function online() {
     }
 }
 
+async function refreshInbox() {
+    const result = await api('inbox');
+    renderMessages('inbox', result.messages, true);
+
+    const pending = result.messages
+        .filter(m => m.delivered_at === null)
+        .slice(0, 10);
+
+    let failed = false;
+
+    for (const m of pending) {
+        try {
+            await api('ack', {
+                message_id: String(m.message_id),
+                status: 'delivered'
+            });
+        } catch (e) {
+            failed = true;
+        }
+    }
+
+    $('inbox-delivery-note').textContent = failed
+        ? 'Potrdila o dostavi še čakajo – ponovni poskus ob osvežitvi.'
+        : '';
+}
+
 async function refresh() {
     if (refreshing) return;
     refreshing = true;
 
     try {
         await Promise.allSettled([
-            api('inbox').then(r =>
-                renderMessages('inbox', r.messages, true)
-            ).catch(e => $('inbox').textContent = e.message),
+            refreshInbox()
+                .catch(e => $('inbox').textContent = e.message),
 
             api('outbox').then(r =>
                 renderMessages('outbox', r.messages, false)
             ).catch(e => $('outbox').textContent = e.message),
 
-            online().catch(() => {})
+            online().catch(() => {}),
+
+            selectedStatusId !== null
+                ? loadRecipientStatuses(selectedStatusId)
+                : Promise.resolve()
         ]);
     } finally {
         refreshing = false;
@@ -301,6 +509,27 @@ function updateMode() {
     $('recipients').placeholder =
         mode === 'group' ? 'OB508A, OB236, OB777' : 'OB508A';
 }
+
+function updateComposer() {
+    updateMode();
+
+    for (const id of ['tg','mode','recipients','online-users']) {
+        $(id).disabled = sending || replyContext !== null;
+    }
+
+    for (const id of ['message','delivery-receipt',
+                      'require-ack','cancel-reply']) {
+        $(id).disabled = sending;
+    }
+
+    $('send').disabled = sending || !$('tg').value;
+}
+
+$('cancel-reply').onclick = () => {
+    if (sending) return;
+    clearReply();
+    status('Odgovor preklican.');
+};
 
 $('mode').onchange = updateMode;
 $('tg').onchange = () => online().catch(e => status(e.message, true));
@@ -326,6 +555,7 @@ $('message').oninput = () => {
 
 $('send-form').onsubmit = async event => {
     event.preventDefault();
+    if (sending) return;
 
     const mode = $('mode').value;
     const tg = Number($('tg').value);
@@ -334,6 +564,9 @@ $('send-form').onsubmit = async event => {
         tg,
         mode,
         message: $('message').value.trim(),
+        require_delivery_receipt: $('delivery-receipt').checked,
+        require_ack: $('require-ack').checked,
+        reply_to_message_id: replyContext ? replyContext.id : null,
         recipients: mode === 'cq' ? [] :
             $('recipients').value.split(/[,;\s]+/)
                 .map(s => s.toUpperCase()).filter(Boolean)
@@ -353,7 +586,8 @@ $('send-form').onsubmit = async event => {
         pendingRequest = {fingerprint, id};
     }
 
-    $('send').disabled = true;
+    sending = true;
+    updateComposer();
     status('Pošiljanje...');
 
     try {
@@ -363,6 +597,7 @@ $('send-form').onsubmit = async event => {
         });
 
         pendingRequest = null;
+        clearReply();
         $('message').value = '';
         $('counter').textContent = '0 / 240';
 
@@ -372,7 +607,8 @@ $('send-form').onsubmit = async event => {
     } catch (e) {
         status(e.message, true);
     } finally {
-        $('send').disabled = false;
+        sending = false;
+        updateComposer();
     }
 };
 
@@ -380,7 +616,7 @@ if ([...$('tg').options].some(o => o.value === '32799')) {
     $('tg').value = '32799';
 }
 
-updateMode();
+updateComposer();
 refresh();
 setInterval(refresh, 10000);
 </script>

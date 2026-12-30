@@ -15,43 +15,135 @@ Page {
     required property real safeAreaBottom
 
     property int preferredTg: 0
+    property string replyToMessageId: ""
+    property string replySender: ""
+    property int replyTg: 0
+
+    readonly property bool replying: replyToMessageId.length > 0
 
     readonly property int selectedTg:
-        tgCombo.currentIndex >= 0
-        && tgCombo.currentIndex < pager.sendTalkgroups.length
-        ? Number(pager.sendTalkgroups[tgCombo.currentIndex]) : 0
+        page.replying
+        ? (page.talkgroupIndex(page.replyTg) >= 0 ? page.replyTg : 0)
+        : (tgCombo.currentIndex >= 0
+           && tgCombo.currentIndex < pager.sendTalkgroups.length
+           ? Number(pager.sendTalkgroups[tgCombo.currentIndex]) : 0)
 
     readonly property string sendMode:
-        modeCombo.currentIndex === 2 ? "cq"
+        page.replying ? "individual"
+        : modeCombo.currentIndex === 2 ? "cq"
         : modeCombo.currentIndex === 1 ? "group" : "individual"
 
     signal backRequested()
 
+    function talkgroupIndex(tg) {
+        const tgs = page.pager.sendTalkgroups || []
+        for (let i = 0; i < tgs.length; ++i) {
+            if (Number(tgs[i]) === Number(tg))
+                return i
+        }
+        return -1
+    }
+
     function pickTalkgroup() {
         const tgs = page.pager.sendTalkgroups || []
 
-        let index = tgs.indexOf(page.preferredTg)
+        if (page.replying) {
+            tgCombo.currentIndex = page.talkgroupIndex(page.replyTg)
+            return
+        }
+
+        let index = page.talkgroupIndex(page.preferredTg)
 
         if (index < 0)
-            index = tgs.indexOf(page.pager.activeTalkgroup)
+            index = page.talkgroupIndex(page.pager.activeTalkgroup)
 
         if (index < 0)
-            index = tgs.indexOf(32799)
+            index = page.talkgroupIndex(32799)
 
         tgCombo.currentIndex = index >= 0 ? index : (tgs.length ? 0 : -1)
 
         page.pager.refreshOnline(page.selectedTg)
     }
 
+    function canReply(message) {
+        return message != null
+            && String(message.message_id || "").length > 0
+            && String(message.sender || "").length > 0
+            && page.talkgroupIndex(message.tg) >= 0
+    }
+
+    function prepareReply(message) {
+        if (page.pager.sendBusy || !page.canReply(message))
+            return
+
+        page.replyTg = Number(message.tg)
+        page.replySender = String(message.sender)
+        page.replyToMessageId = String(message.message_id)
+
+        tgCombo.currentIndex = page.talkgroupIndex(page.replyTg)
+        modeCombo.currentIndex = 0
+        recipients.text = page.replySender
+
+        messageInput.text = ""
+
+        tabs.currentIndex = 0
+
+        messageInput.forceActiveFocus()
+    }
+
+    function beginReply(message) {
+        if (page.pager.sendBusy || !page.canReply(message))
+            return
+
+        if (messageInput.text.trim().length > 0) {
+            replaceDraftConfirm.pendingMessage = message
+            replaceDraftConfirm.open()
+            return
+        }
+
+        page.prepareReply(message)
+    }
+
+    function clearReply() {
+        const wasReply = page.replying
+        page.replyToMessageId = ""
+        page.replySender = ""
+        page.replyTg = 0
+
+        if (wasReply)
+            recipients.text = ""
+    }
+
+    function recipientStatusLabel(status) {
+        switch (String(status)) {
+        case "queued": return qsTr("Waiting for TG")
+        case "pending_delivery": return qsTr("Awaiting delivery")
+        case "delivered": return qsTr("Delivered")
+        case "acknowledged": return qsTr("Confirmed")
+        case "replied": return qsTr("Replied")
+        default: return qsTr("Unknown")
+        }
+    }
+
+    function recipientStatusTime(message) {
+        const time = message.replied_at || message.acknowledged_at
+            || message.delivered_at || message.released_at
+
+        return time ? String(time) + " UTC" : ""
+    }
+
     function performSend() {
         page.forceActiveFocus()
         Qt.inputMethod.hide()
 
-        page.pager.sendMessage(
+        page.pager.sendMessageWithOptions(
             page.selectedTg,
             page.sendMode,
-            recipients.text,
-            messageInput.text
+            page.replying ? page.replySender : recipients.text,
+            messageInput.text,
+            deliveryCheck.checked,
+            ackCheck.checked,
+            page.replyToMessageId
         )
     }
 
@@ -73,8 +165,19 @@ Page {
         }
 
         function onSendFinished(success) {
-            if (success)
+            if (success) {
                 messageInput.text = ""
+                page.clearReply()
+            }
+        }
+
+        function onProfileChanged() {
+            page.clearReply()
+            recipients.text = ""
+            messageInput.text = ""
+            replaceDraftConfirm.pendingMessage = null
+            replaceDraftConfirm.close()
+            recipientDetails.close()
         }
     }
 
@@ -92,6 +195,134 @@ Page {
     }
 
     Dialog {
+        id: replaceDraftConfirm
+        property var pendingMessage: null
+
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(page.width - 30, 320)
+        modal: true
+        title: qsTr("Discard draft")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+
+        contentItem: Label {
+            text: qsTr("Discard the current draft and write a reply?")
+            wrapMode: Text.WordWrap
+        }
+
+        onAccepted: {
+            if (pendingMessage)
+                page.prepareReply(pendingMessage)
+
+            pendingMessage = null
+        }
+
+        onRejected: pendingMessage = null
+    }
+
+    Dialog {
+        id: recipientDetails
+
+        property int messageTg: 0
+        property string messageText: ""
+
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(page.width - 24, 440)
+        height: Math.min(page.height * 0.8, 520)
+
+        modal: true
+        title: qsTr("Recipients · TG %1").arg(messageTg)
+        standardButtons: Dialog.Close
+
+        onClosed: page.pager.clearRecipientStatuses()
+
+        contentItem: ColumnLayout {
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                text: recipientDetails.messageText
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: page.pager.recipientStatusBusy
+                    && page.pager.recipientStatuses.length === 0
+                text: qsTr("Loading recipients...")
+            }
+
+            Label {
+                Layout.fillWidth: true
+                visible: page.pager.recipientStatusError.length > 0
+                text: page.pager.recipientStatusError
+                textFormat: Text.PlainText
+                wrapMode: Text.WordWrap
+            }
+
+            ScrollView {
+                id: recipientScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    width: recipientScroll.availableWidth
+                    spacing: 6
+
+                    Repeater {
+                        model: page.pager.recipientStatuses
+
+                        delegate: Frame {
+                            id: recipientCard
+
+                            required property var modelData
+
+                            Layout.fillWidth: true
+
+                            contentItem: ColumnLayout {
+                                RowLayout {
+                                    Layout.fillWidth: true
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: recipientCard.modelData.callsign
+                                        textFormat: Text.PlainText
+                                        wrapMode: Text.WrapAnywhere
+                                        font.bold: true
+                                    }
+
+                                    Label {
+                                        Layout.maximumWidth: recipientCard.width * 0.48
+                                        text: page.recipientStatusLabel(
+                                            recipientCard.modelData.status)
+                                        wrapMode: Text.WordWrap
+                                        horizontalAlignment: Text.AlignRight
+                                    }
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: page.recipientStatusTime(
+                                        recipientCard.modelData)
+                                    visible: text.length > 0
+                                    font.pixelSize: 11
+                                    opacity: 0.7
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: cqConfirm
 
         anchors.centerIn: Overlay.overlay
@@ -101,7 +332,7 @@ Page {
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         contentItem: Label {
-            text: qsTr("Send to all active Pager users on TG %1?")
+            text: qsTr("Send to all authorized Pager users on TG %1, including offline users?")
                 .arg(page.selectedTg)
             wrapMode: Text.WordWrap
         }
@@ -206,6 +437,16 @@ Page {
             opacity: 0.8
         }
 
+        Label {
+            Layout.fillWidth: true
+            visible: tabs.currentIndex === 1
+                && page.pager.pendingAcknowledgementCount > 0
+            text: qsTr("Awaiting your confirmation: %1")
+                .arg(page.pager.pendingAcknowledgementCount)
+            font.bold: true
+            wrapMode: Text.WordWrap
+        }
+
         ScrollView {
             id: scroll
 
@@ -225,6 +466,27 @@ Page {
                     visible: tabs.currentIndex === 0
                     enabled: !page.pager.sendBusy
 
+                    Frame {
+                        Layout.fillWidth: true
+                        visible: page.replying
+
+                        contentItem: RowLayout {
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("Reply to %1 · TG %2")
+                                    .arg(page.replySender)
+                                    .arg(page.replyTg)
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                            }
+
+                            Button {
+                                text: qsTr("Cancel")
+                                onClicked: page.clearReply()
+                            }
+                        }
+                    }
+
                     Label {
                         text: qsTr("Talkgroup")
                     }
@@ -232,6 +494,7 @@ Page {
                     ComboBox {
                         id: tgCombo
                         Layout.fillWidth: true
+                        enabled: !page.replying
                         model: page.pager.sendTalkgroups
 
                         displayText: page.selectedTg > 0
@@ -251,6 +514,7 @@ Page {
                     ComboBox {
                         id: modeCombo
                         Layout.fillWidth: true
+                        enabled: !page.replying
 
                         model: [
                             qsTr("Individual"),
@@ -260,7 +524,7 @@ Page {
                     }
 
                     Label {
-                        visible: page.sendMode !== "cq"
+                        visible: page.sendMode !== "cq" && !page.replying
                         text: qsTr("Active users")
                     }
 
@@ -268,7 +532,7 @@ Page {
                         id: onlineCombo
                         Layout.fillWidth: true
 
-                        visible: page.sendMode !== "cq"
+                        visible: page.sendMode !== "cq" && !page.replying
                         model: page.pager.onlineUsers
                         currentIndex: -1
 
@@ -300,6 +564,7 @@ Page {
                         Layout.fillWidth: true
                         visible: page.sendMode !== "cq"
 
+                        readOnly: page.replying
                         maximumLength: 700
 
                         placeholderText: page.sendMode === "group"
@@ -330,6 +595,20 @@ Page {
                         text: messageInput.text.length + " / 240"
                         color: messageInput.text.length > 240
                             ? "#c62828" : palette.text
+                    }
+
+                    CheckBox {
+                        id: deliveryCheck
+                        Layout.fillWidth: true
+                        checked: true
+                        text: qsTr("Request delivery receipt")
+                    }
+
+                    CheckBox {
+                        id: ackCheck
+                        Layout.fillWidth: true
+                        checked: true
+                        text: qsTr("Require acknowledgement")
                     }
                 }
 
@@ -392,6 +671,23 @@ Page {
                                 wrapMode: Text.Wrap
                             }
 
+                            Label {
+                                Layout.fillWidth: true
+                                visible: !!messageCard.modelData.reply_to_message_id
+                                text: qsTr("Reply to message")
+                                opacity: 0.7
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                visible: tabs.currentIndex === 1
+                                    && !!messageCard.modelData.require_ack
+                                    && !messageCard.modelData.acknowledged_at
+                                text: qsTr("Acknowledgement requested")
+                                wrapMode: Text.WordWrap
+                                font.bold: true
+                            }
+
                             Button {
                                 visible: tabs.currentIndex === 1
 
@@ -406,15 +702,65 @@ Page {
                                 )
                             }
 
-                            Label {
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: tabs.currentIndex === 1
+                                    && page.canReply(messageCard.modelData)
+                                enabled: !page.pager.sendBusy
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Reply")
+                                    onClicked: page.beginReply(
+                                        messageCard.modelData)
+                                }
+
+                            }
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
                                 visible: tabs.currentIndex === 2
-                                wrapMode: Text.WordWrap
+                                spacing: 4
 
-                                text: qsTr("Delivered %1/%2 · Confirmed %3/%2")
-                                    .arg(messageCard.modelData.delivered_count || 0)
-                                    .arg(messageCard.modelData.recipient_count || 0)
-                                    .arg(messageCard.modelData.acknowledged_count || 0)
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+                                    text: qsTr("Waiting for TG: %1 · Awaiting delivery: %2")
+                                        .arg(messageCard.modelData.queued_count || 0)
+                                        .arg(Math.max(0,
+                                            Number(messageCard.modelData.recipient_count || 0)
+                                            - Number(messageCard.modelData.queued_count || 0)
+                                            - Number(messageCard.modelData.delivered_count || 0)))
+                                }
+
+                                Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.WordWrap
+
+                                    text: qsTr("Delivered %1/%2 · Confirmed %3/%2 · Replied %4")
+                                        .arg(messageCard.modelData.delivered_count || 0)
+                                        .arg(messageCard.modelData.recipient_count || 0)
+                                        .arg(messageCard.modelData.acknowledged_count || 0)
+                                        .arg(messageCard.modelData.replied_count || 0)
+                                }
+
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Recipients")
+
+                                    onClicked: {
+                                        recipientDetails.messageTg =
+                                            Number(messageCard.modelData.tg)
+                                        recipientDetails.messageText =
+                                            String(messageCard.modelData.message)
+
+                                        page.pager.refreshRecipientStatuses(
+                                            String(messageCard.modelData.message_id)
+                                        )
+
+                                        recipientDetails.open()
+                                    }
+                                }
                             }
                         }
                     }

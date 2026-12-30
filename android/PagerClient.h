@@ -28,6 +28,16 @@ class PagerClient final : public QObject
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
     Q_PROPERTY(bool sendBusy READ sendBusy NOTIFY sendBusyChanged)
     Q_PROPERTY(int unreadCount READ unreadCount NOTIFY inboxChanged)
+    Q_PROPERTY(int pendingAcknowledgementCount READ pendingAcknowledgementCount
+               NOTIFY inboxChanged)
+    Q_PROPERTY(QVariantList recipientStatuses READ recipientStatuses
+               NOTIFY recipientStatusesChanged)
+    Q_PROPERTY(QString recipientStatusMessageId READ recipientStatusMessageId
+               NOTIFY recipientStatusesChanged)
+    Q_PROPERTY(bool recipientStatusBusy READ recipientStatusBusy
+               NOTIFY recipientStatusesChanged)
+    Q_PROPERTY(QString recipientStatusError READ recipientStatusError
+               NOTIFY recipientStatusesChanged)
 
 public:
     explicit PagerClient(QObject *parent = nullptr);
@@ -44,6 +54,11 @@ public:
     QString statusText() const { return m_status; }
     bool sendBusy() const { return m_sendBusy; }
     int unreadCount() const;
+    int pendingAcknowledgementCount() const;
+    QVariantList recipientStatuses() const { return m_recipientStatuses; }
+    QString recipientStatusMessageId() const { return m_recipientStatusMessageId; }
+    bool recipientStatusBusy() const { return m_recipientStatusBusy; }
+    QString recipientStatusError() const { return m_recipientStatusError; }
 
     void setProfileCallsign(const QString &callsign);
     void setActiveTalkgroup(int tg);
@@ -58,6 +73,17 @@ public:
         const QString &recipients,
         const QString &message);
 
+    Q_INVOKABLE bool sendMessageWithOptions(
+        int tg,
+        const QString &mode,
+        const QString &recipients,
+        const QString &message,
+        bool requireDeliveryReceipt,
+        bool requireAck,
+        const QString &replyToMessageId);
+
+    Q_INVOKABLE void refreshRecipientStatuses(const QString &messageId);
+    Q_INVOKABLE void clearRecipientStatuses();
     Q_INVOKABLE void acknowledge(const QString &messageId);
 
 public slots:
@@ -69,6 +95,7 @@ signals:
     void activeTalkgroupChanged();
     void inboxChanged();
     void outboxChanged();
+    void recipientStatusesChanged();
     void optionsChanged();
     void onlineUsersChanged();
     void statusChanged();
@@ -103,6 +130,10 @@ private:
 
     QVariantList m_inbox;
     QVariantList m_outbox;
+    QVariantList m_recipientStatuses;
+    QString m_recipientStatusMessageId;
+    QString m_recipientStatusError;
+    bool m_recipientStatusBusy = false;
     QVariantList m_sendTgs;
     QVariantList m_receiveTgs;
     QStringList m_onlineUsers;
