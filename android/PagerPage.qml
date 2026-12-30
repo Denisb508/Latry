@@ -877,7 +877,8 @@ Page {
                                 visible: tabs.currentIndex === 1
                                     && !!messageCard.modelData.require_ack
                                     && !messageCard.modelData.acknowledged_at
-                                text: qsTr("Acknowledgement requested")\n                                color: "#ffc857"
+                                text: qsTr("Acknowledgement requested")
+                                color: "#ffc857"
                                 wrapMode: Text.WordWrap
                                 font.bold: true
                             }
