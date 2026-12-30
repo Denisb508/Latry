@@ -2113,11 +2113,14 @@ Page {
 
                         Layout.fillWidth: true
 
-                        text: page.pagerUnreadCount > 0
-                            ? qsTr("Pager (%1)").arg(page.pagerUnreadCount)
-                            : qsTr("Pager")
+                        text: page.reflectorClient.pagerOnlyMode === true
+                            ? qsTr("Pager Only (%1)").arg(page.pagerUnreadCount)
+                            : page.pagerUnreadCount > 0
+                              ? qsTr("Pager (%1)").arg(page.pagerUnreadCount)
+                              : qsTr("Pager")
 
-                        highlighted: page.pagerUnreadCount > 0
+                        highlighted: page.reflectorClient.pagerOnlyMode === true
+                            || page.pagerUnreadCount > 0
 
                         onClicked: page.openPagerRequested()
                     }
@@ -2901,10 +2904,13 @@ Page {
                     Layout.maximumHeight: page.compactMode
                                           ? page.compactPttButtonHeight + 8
                                           : page.compactPttButtonHeight + 16
-                    text: page.reflectorClient.pttActive
-                          ? (page.compactMode ? qsTr("TX - TAP TO STOP") : qsTr("TRANSMITTING - TAP TO STOP"))
-                          : qsTr("TAP TO TALK")
-                    enabled: !page.profileSwitchInProgress
+                    text: page.reflectorClient.pagerOnlyMode === true
+                          ? qsTr("PAGER ONLY — PTT LOCKED")
+                          : page.reflectorClient.pttActive
+                            ? (page.compactMode ? qsTr("TX - TAP TO STOP") : qsTr("TRANSMITTING - TAP TO STOP"))
+                            : qsTr("TAP TO TALK")
+                    enabled: page.reflectorClient.pagerOnlyMode !== true
+                             && !page.profileSwitchInProgress
                              && page.reflectorClient.connectionStatus.startsWith("Connected")
                              && page.reflectorClient.currentTalker.length === 0
                              && !page.reflectorClient.isReceivingAudio

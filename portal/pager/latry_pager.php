@@ -280,7 +280,7 @@ function clearReply() {
 }
 
 const recipientStatusLabels = {
-    queued: ['Čaka na TG', 'delivery-wait'],
+    queued: ['Čaka na povezavo', 'delivery-wait'],
     pending_delivery: ['Čaka na dostavo', 'delivery-wait'],
     delivered: ['Dostavljeno', 'delivery-info'],
     acknowledged: ['Potrjeno', 'badge'],
@@ -407,7 +407,7 @@ function renderMessages(id, messages, incoming) {
                 m.recipient_count - m.queued_count - m.delivered_count);
 
             card.append(node('div',
-                'Čaka na TG: ' + m.queued_count +
+                'Čaka na povezavo: ' + m.queued_count +
                 ' · Čaka na dostavo: ' + pending, 'muted'));
 
             card.append(node('div',

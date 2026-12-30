@@ -11,7 +11,8 @@
 
 bool ReflectorClient::canStartDigitalTransmission() const
 {
-    return !m_shutdownComplete &&
+    return !m_pagerOnlyMode &&
+           !m_shutdownComplete &&
            m_state == Connected &&
            m_audioReady &&
            m_audioEngine &&

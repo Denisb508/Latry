@@ -11,7 +11,7 @@ function pagerPresence(
 ): void {
     $uid = (int)$actor['user_id'];
 
-    if ($tg === 0 || !pagerCanUseTg($db, $actor, $tg)) {
+    if (!empty($actor['rx_prohibit'])) {
         $stmt = $db->prepare("
             DELETE FROM app_pager_presence
             WHERE token_id=? AND user_id=?
@@ -21,12 +21,13 @@ function pagerPresence(
         $stmt->execute();
         $stmt->close();
 
-        if ($tg !== 0) {
-            throw new PagerProblem(403, 'TG not permitted');
-        }
-
-        return;
+        throw new PagerProblem(403, 'RX not permitted');
     }
+
+    $tgs = pagerAllowedTgs($db, $actor['callsign']);
+
+    // Active voice TG is informational, not a delivery condition.
+    $presenceTg = in_array($tg, $tgs, true) ? $tg : 0;
 
     $stmt = $db->prepare("
         INSERT INTO app_pager_presence
@@ -38,21 +39,27 @@ function pagerPresence(
             last_seen=UTC_TIMESTAMP(6)
     ");
 
-    $stmt->bind_param('iii', $tokenId, $uid, $tg);
+    $stmt->bind_param('iii', $tokenId, $uid, $presenceTg);
     $stmt->execute();
     $stmt->close();
+
+    if (!$tgs) {
+        return;
+    }
+
+    $allowed = implode(',', array_map('intval', $tgs));
 
     $stmt = $db->prepare("
         UPDATE app_pager_recipients r
         JOIN app_pager_messages m ON m.id=r.message_id
         SET r.released_at=UTC_TIMESTAMP(6)
         WHERE r.recipient_user_id=?
-          AND m.tg=?
+          AND m.tg IN ($allowed)
           AND m.mode='cq'
           AND r.released_at IS NULL
     ");
 
-    $stmt->bind_param('ii', $uid, $tg);
+    $stmt->bind_param('i', $uid);
     $stmt->execute();
     $stmt->close();
 }
@@ -196,15 +203,13 @@ function pagerOnline(
         JOIN app_tokens t
           ON t.id=p.token_id
          AND t.user_id=p.user_id
-        WHERE p.tg=?
-          AND p.last_seen >=
+        WHERE p.last_seen >=
               UTC_TIMESTAMP(6) - INTERVAL 45 SECOND
           AND t.enabled=1
           AND t.deleted_at IS NULL
           AND (t.expires_at IS NULL OR t.expires_at>NOW())
     ");
 
-    $stmt->bind_param('i', $tg);
     $stmt->execute();
 
     $result = $stmt->get_result();

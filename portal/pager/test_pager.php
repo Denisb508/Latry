@@ -97,8 +97,8 @@ check(!in_array(327112, pagerAllowedTgs($db, $b['callsign'])),
 pagerPresence($db, $b, 102, 32799);
 pagerPresence($db, $c, 103, 32720);
 
-check(pagerOnline($db, $a, 32799) === ['PAGERTEST-B'],
-      'Online user selection by TG');
+check(pagerOnline($db, $a, 32799) === ['PAGERTEST-B','PAGERTEST-C'],
+      'Online users independent of active TG');
 
 expectProblem(403, fn() => pagerPresence($db, $e, 105, 32799),
               'Prohibited RX user');
@@ -142,7 +142,7 @@ check(count($inbox) === 1 &&
       'UTF-8 message received');
 
 check(pagerInbox($db, $c) === [],
-      'Other TG receives nothing');
+      'CQ remains queued before recipient sync');
 
 expectProblem(404,
     fn() => pagerAcknowledge($db, $c, $id, 'acknowledged'),
@@ -154,18 +154,22 @@ expectProblem(404,
 
 pagerPresence($db, $c, 103, 32720);
 
-check(pagerInbox($db, $c, true) === [],
-      'Wrong TG keeps CQ queued');
+check(count(pagerInbox($db, $c, true)) === 1,
+      'CQ delivered while listening to another TG');
 
 pagerPresence($db, $c, 103, 32799);
 
 check(count(pagerInbox($db, $c, true)) === 1,
-      'CQ released after TG change');
+      'TG change does not duplicate CQ');
 
-pagerPresence($db, $d, 104, 32799);
+pagerPresence($db, $d, 104, 0);
 
 check(count(pagerInbox($db, $d, true)) === 1,
-      'Offline user receives CQ on connection');
+      'Offline user receives CQ without active TG');
+
+check(in_array('PAGERTEST-D',
+      pagerOnline($db, $a, 32799), true),
+      'User without active TG is online');
 
 pagerAcknowledge($db, $d, $id, 'delivered');
 pagerPresence($db, $d, 104, 0);

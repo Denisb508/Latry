@@ -7,6 +7,32 @@ import QtQuick.Layouts
 Page {
     id: page
 
+    property bool pagerOnlyMode: false
+    property int alarmCount: 0
+    property bool alarmSound: true
+    property bool alarmVibration: true
+    property int alarmRepeatSeconds: 60
+
+    signal alarmSoundRequested(bool enabled)
+    signal alarmVibrationRequested(bool enabled)
+    signal alarmRepeatRequested(int seconds)
+    signal silenceAlarmsRequested()
+
+    signal pagerOnlyModeRequested(bool enabled)
+
+    palette.window: "#081421"
+    palette.windowText: "#e1f4ff"
+    palette.base: "#102632"
+    palette.text: "#e1f4ff"
+    palette.button: "#183543"
+    palette.buttonText: "#e1f4ff"
+    palette.highlight: "#40deed"
+    palette.highlightedText: "#081421"
+
+    background: Rectangle {
+        color: "#081421"
+    }
+
     required property var pager
     required property real contentPadding
     required property real safeAreaTop
@@ -56,6 +82,9 @@ Page {
 
         if (index < 0)
             index = page.talkgroupIndex(page.pager.activeTalkgroup)
+
+        if (index < 0)
+            index = page.talkgroupIndex(327)
 
         if (index < 0)
             index = page.talkgroupIndex(32799)
@@ -116,7 +145,7 @@ Page {
 
     function recipientStatusLabel(status) {
         switch (String(status)) {
-        case "queued": return qsTr("Waiting for TG")
+        case "queued": return qsTr("Waiting for connection")
         case "pending_delivery": return qsTr("Awaiting delivery")
         case "delivered": return qsTr("Delivered")
         case "acknowledged": return qsTr("Confirmed")
@@ -148,7 +177,7 @@ Page {
     }
 
     Component.onCompleted: {
-        tabs.currentIndex = pager.unreadCount > 0 ? 1 : 0
+        tabs.currentIndex = page.pagerOnlyMode || pager.unreadCount > 0 ? 1 : 0
         pickTalkgroup()
         pager.refresh()
     }
@@ -323,6 +352,67 @@ Page {
     }
 
     Dialog {
+        id: alarmDialog
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(page.width - 30, 340)
+        modal: true
+        title: qsTr("Pager alarms")
+        standardButtons: Dialog.Close
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Label {
+                text: qsTr("Active alarms: %1").arg(page.alarmCount)
+                color: page.alarmCount > 0 ? "#ffc857" : "#40deed"
+                font.bold: true
+            }
+
+            Switch {
+                text: qsTr("Sound")
+                checked: page.alarmSound
+                onToggled: page.alarmSoundRequested(checked)
+            }
+
+            Switch {
+                text: qsTr("Vibration")
+                checked: page.alarmVibration
+                onToggled: page.alarmVibrationRequested(checked)
+            }
+
+            Label {
+                text: qsTr("Repeat alarm")
+            }
+
+            ComboBox {
+                Layout.fillWidth: true
+                readonly property var periods: [0, 30, 60, 120, 300]
+                model: [qsTr("Off"), "30 s", "60 s", "2 min", "5 min"]
+                currentIndex: Math.max(0,
+                    periods.indexOf(page.alarmRepeatSeconds))
+
+                onActivated: function(index) {
+                    page.alarmRepeatRequested(periods[index])
+                }
+            }
+
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Test alarm")
+                enabled: page.alarmSound || page.alarmVibration
+                onClicked: page.pager.raiseAlarm(
+                    "", page.alarmSound, page.alarmVibration, false)
+            }
+
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Silence alarms")
+                onClicked: page.silenceAlarmsRequested()
+            }
+        }
+    }
+
+    Dialog {
         id: cqConfirm
 
         anchors.centerIn: Overlay.overlay
@@ -358,16 +448,86 @@ Page {
                 onClicked: page.backRequested()
             }
 
-            Label {
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: qsTr("Latry Pager")
-                font.bold: true
-                font.pixelSize: 18
+                spacing: 1
+
+                Label {
+                    Layout.fillWidth: true
+                    text: "LATRY PAGER"
+                    color: "#40deed"
+                    font.bold: true
+                    font.pixelSize: 17
+                    elide: Text.ElideRight
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: page.pager.profileCallsign
+                    color: "#98b6c8"
+                    font.pixelSize: 12
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                }
             }
 
-            Label {
-                text: page.pager.profileCallsign
-                textFormat: Text.PlainText
+            Button {
+                text: page.alarmCount > 0
+                    ? "🔔 " + page.alarmCount : "🔔"
+
+                font.pixelSize: 18
+                highlighted: page.alarmCount > 0
+
+                SequentialAnimation on opacity {
+                    running: page.visible && page.alarmCount > 0
+                    loops: Animation.Infinite
+                    alwaysRunToEnd: true
+                    NumberAnimation { from: 1.0; to: 0.65; duration: 650 }
+                    NumberAnimation { from: 0.65; to: 1.0; duration: 650 }
+                }
+
+                onClicked: alarmDialog.open()
+            }
+        }
+
+        Frame {
+            Layout.fillWidth: true
+            padding: 10
+
+            background: Rectangle {
+                radius: 12
+                color: "#102632"
+                border.color: page.pagerOnlyMode
+                    ? "#40deed" : "#274454"
+            }
+
+            contentItem: RowLayout {
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+
+                    Label {
+                        text: "PAGER ONLY"
+                        color: "#40deed"
+                        font.bold: true
+                        font.letterSpacing: 1.5
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: page.pagerOnlyMode
+                            ? qsTr("Voice muted · PTT locked")
+                            : qsTr("Voice + Pager")
+                        color: "#98b6c8"
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                    }
+                }
+
+                Switch {
+                    checked: page.pagerOnlyMode
+                    onToggled: page.pagerOnlyModeRequested(checked)
+                }
             }
         }
 
@@ -638,6 +798,36 @@ Page {
 
                         Layout.fillWidth: true
 
+                        readonly property bool incoming: tabs.currentIndex === 1
+                        readonly property bool confirmed:
+                            incoming && !!modelData.acknowledged_at
+                        readonly property bool needsConfirmation:
+                            incoming && !!modelData.require_ack && !confirmed
+
+                        readonly property color accent:
+                            confirmed ? "#63dfad"
+                            : needsConfirmation ? "#ffc857"
+                            : "#40deed"
+
+                        padding: 14
+
+                        background: Rectangle {
+                            radius: 14
+                            color: "#102632"
+                            border.color: messageCard.needsConfirmation
+                                ? "#987437" : "#274454"
+
+                            Rectangle {
+                                width: 3
+                                height: Math.max(0, parent.height - 20)
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.topMargin: 10
+                                radius: 2
+                                color: messageCard.accent
+                            }
+                        }
+
                         contentItem: ColumnLayout {
                             spacing: 6
 
@@ -654,6 +844,8 @@ Page {
                                 textFormat: Text.PlainText
                                 wrapMode: Text.WordWrap
                                 font.bold: true
+                                color: messageCard.accent
+                                font.pixelSize: 15
                             }
 
                             Label {
@@ -666,6 +858,8 @@ Page {
 
                             Label {
                                 Layout.fillWidth: true
+                                font.pixelSize: 16
+                                color: "#e1f4ff"
                                 text: messageCard.modelData.message
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
@@ -683,7 +877,7 @@ Page {
                                 visible: tabs.currentIndex === 1
                                     && !!messageCard.modelData.require_ack
                                     && !messageCard.modelData.acknowledged_at
-                                text: qsTr("Acknowledgement requested")
+                                text: qsTr("Acknowledgement requested")\n                                color: "#ffc857"
                                 wrapMode: Text.WordWrap
                                 font.bold: true
                             }
@@ -695,6 +889,7 @@ Page {
                                     ? qsTr("Confirmed")
                                     : qsTr("Confirm")
 
+                                highlighted: messageCard.needsConfirmation
                                 enabled: !messageCard.modelData.acknowledged_at
 
                                 onClicked: page.pager.acknowledge(
@@ -725,7 +920,7 @@ Page {
                                 Label {
                                     Layout.fillWidth: true
                                     wrapMode: Text.WordWrap
-                                    text: qsTr("Waiting for TG: %1 · Awaiting delivery: %2")
+                                    text: qsTr("Waiting for connection: %1 · Awaiting delivery: %2")
                                         .arg(messageCard.modelData.queued_count || 0)
                                         .arg(Math.max(0,
                                             Number(messageCard.modelData.recipient_count || 0)

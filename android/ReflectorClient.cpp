@@ -816,6 +816,20 @@ void ReflectorClient::setPreferredAudioRoute(const QString &routeId)
 #endif
 }
 
+void ReflectorClient::setPagerOnlyMode(bool enabled)
+{
+    if (m_pagerOnlyMode == enabled)
+        return;
+
+    m_pagerOnlyMode = enabled;
+
+    if (enabled)
+        forcePttRelease();
+
+    applyAudioLevelsToEngine();
+    emit pagerOnlyModeChanged();
+}
+
 void ReflectorClient::setRxAudioLevelDb(qreal levelDb)
 {
     const qreal normalizedLevel = normalizeRxAudioLevelDb(levelDb);
@@ -4711,6 +4725,10 @@ void ReflectorClient::applyAudioLevelsToEngine()
     if (!m_audioEngine) {
         return;
     }
+
+    QMetaObject::invokeMethod(m_audioEngine, "setRxVoiceMuted",
+                              Qt::QueuedConnection,
+                              Q_ARG(bool, m_pagerOnlyMode));
 
     QMetaObject::invokeMethod(m_audioEngine, "setRxAudioLevelDb",
                               Qt::QueuedConnection,

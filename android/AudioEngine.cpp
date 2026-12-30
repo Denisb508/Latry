@@ -96,6 +96,11 @@ float AudioEngine::meterLevelFromAmplitude(float amplitude)
 
 void AudioEngine::applyRxGain(float* samples, int count)
 {
+    if (m_rxVoiceMuted && samples && count > 0) {
+        std::fill_n(samples, count, 0.0f);
+        return;
+    }
+
     if (samples == nullptr || count <= 0 || m_rxGainMultiplier == 1.0f) {
         return;
     }
@@ -233,6 +238,16 @@ void AudioEngine::resetTxMeter()
     m_txMeterLastUpdateMs = 0;
     m_txMeterPeakHoldUntilMs = 0;
     emit txMeterLevelsChanged(0.0f, 0.0f);
+}
+
+void AudioEngine::setRxVoiceMuted(bool muted)
+{
+    if (m_rxVoiceMuted == muted)
+        return;
+
+    m_rxVoiceMuted = muted;
+    m_jitterBuffer.clear();
+    resetRxMeter();
 }
 
 void AudioEngine::setRxAudioLevelDb(float levelDb)

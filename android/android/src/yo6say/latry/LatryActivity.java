@@ -752,6 +752,150 @@ public class LatryActivity extends QtActivity {
         }
     }
 
+    private static ToneGenerator pagerTone;
+
+    private static void stopPagerTone() {
+        if (pagerTone != null) {
+            pagerTone.stopTone();
+            pagerTone.release();
+            pagerTone = null;
+        }
+    }
+
+    public static void playPagerAlarm(
+            Context context, boolean sound, boolean vibration) {
+
+        if (context == null)
+            return;
+
+        final Handler handler = new Handler(Looper.getMainLooper());
+
+        handler.post(() -> {
+            stopPagerTone();
+
+            if (sound) {
+                try {
+                    final ToneGenerator tone = new ToneGenerator(
+                            AudioManager.STREAM_NOTIFICATION, 90);
+
+                    pagerTone = tone;
+
+                    tone.startTone(ToneGenerator.TONE_PROP_BEEP, 160);
+
+                    handler.postDelayed(() -> {
+                        if (pagerTone == tone)
+                            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 160);
+                    }, 240);
+
+                    handler.postDelayed(() -> {
+                        if (pagerTone == tone)
+                            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 240);
+                    }, 480);
+
+                    handler.postDelayed(() -> {
+                        if (pagerTone == tone)
+                            stopPagerTone();
+                    }, 850);
+
+                } catch (RuntimeException e) {
+                    Log.w(TAG, "Pager alarm failed", e);
+                }
+            }
+
+            if (vibration) {
+                Vibrator v = getVibrator(context);
+                long[] pattern = {0, 180, 120, 180, 120, 350};
+
+                if (v != null && v.hasVibrator()) {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                            v.vibrate(VibrationEffect.createWaveform(pattern, -1));
+                        else
+                            v.vibrate(pattern, -1);
+                    } catch (RuntimeException e) {
+                        Log.w(TAG, "Pager vibration failed", e);
+                    }
+                }
+            }
+        });
+    }
+
+    public static void postPagerNotification(
+            Context context, String sender) {
+
+        if (context == null)
+            return;
+
+        NotificationManager manager = (NotificationManager)
+                context.getSystemService(Context.NOTIFICATION_SERVICE);
+
+        if (manager == null)
+            return;
+
+        final String channelId = "latry_pager_alerts";
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (manager.getNotificationChannel(channelId) == null) {
+                    NotificationChannel channel = new NotificationChannel(
+                            channelId, "Latry Pager",
+                            NotificationManager.IMPORTANCE_HIGH);
+
+                    channel.setSound(null, null);
+                    channel.enableVibration(false);
+                    channel.setLockscreenVisibility(
+                            Notification.VISIBILITY_PRIVATE);
+
+                    manager.createNotificationChannel(channel);
+                }
+            }
+
+            Intent intent = new Intent(context, LatryActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+
+            PendingIntent pending = PendingIntent.getActivity(
+                    context, 53019, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                    | PendingIntent.FLAG_IMMUTABLE);
+
+            Notification.Builder builder =
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(context, channelId)
+                    : new Notification.Builder(context);
+
+            String from = sender == null ? "" : sender.trim();
+
+            manager.notify(53019, builder
+                    .setSmallIcon(android.R.drawable.ic_dialog_email)
+                    .setContentTitle("Latry Pager")
+                    .setContentText(from.isEmpty()
+                            ? "New Pager message"
+                            : "New Pager message from " + from)
+                    .setCategory(Notification.CATEGORY_MESSAGE)
+                    .setVisibility(Notification.VISIBILITY_PRIVATE)
+                    .setContentIntent(pending)
+                    .setAutoCancel(true)
+                    .build());
+
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Pager notification failed", e);
+        }
+    }
+
+    public static void silencePagerAlarm(Context context) {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            stopPagerTone();
+
+            if (context != null) {
+                Vibrator v = getVibrator(context);
+                if (v != null)
+                    v.cancel();
+            }
+        });
+    }
+
     public static void vibrateTotWarning(Context context) {
         if (context == null) {
             Log.w(TAG, "Skipping TOT warning haptic: no context");

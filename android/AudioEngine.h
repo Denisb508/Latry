@@ -78,6 +78,7 @@ public slots:
     void onActivityPaused();
     void onActivityResumed();
     void handleAudioRouteChanged();
+    void setRxVoiceMuted(bool muted);
     void setRxAudioLevelDb(float levelDb);
     void setTxAudioLevelDb(float levelDb);
     void setTranscriptionPipeFd(int fd);
@@ -217,6 +218,7 @@ private:
 
     float m_rxAudioLevelDb = 0.0f;
     float m_txAudioLevelDb = 0.0f;
+    bool m_rxVoiceMuted = false;
     float m_rxGainMultiplier = 1.0f;
     float m_txGainMultiplier = 1.0f;
     float m_rxMeterLevel = 0.0f;

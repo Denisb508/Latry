@@ -63,6 +63,12 @@ public:
     void setProfileCallsign(const QString &callsign);
     void setActiveTalkgroup(int tg);
 
+    Q_INVOKABLE void syncNow();
+    Q_INVOKABLE void raiseAlarm(const QString &sender,
+                              bool sound, bool vibration,
+                              bool notification);
+    Q_INVOKABLE void silenceAlarm();
+
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void refreshHistory();
     Q_INVOKABLE void refreshOnline(int tg);
@@ -113,7 +119,7 @@ private:
 
     bool enqueue(const QJsonObject &job, bool priority = false);
     void pump();
-    void scheduleSync();
+    void scheduleSync(bool priority = false);
     void applyResult(const QJsonObject &job, const QJsonObject &result);
 
     QNetworkAccessManager m_network;

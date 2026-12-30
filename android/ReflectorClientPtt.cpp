@@ -45,6 +45,9 @@ void ReflectorClient::togglePtt()
 
 void ReflectorClient::pttPressed()
 {
+    if (m_pagerOnlyMode)
+        return;
+
     if (m_digitalTxActive)
         return;
 
@@ -68,6 +71,9 @@ void ReflectorClient::pttPressed()
 
 void ReflectorClient::startTransmission()
 {
+    if (m_pagerOnlyMode)
+        return;
+
     if (m_digitalTxActive)
         return;
 

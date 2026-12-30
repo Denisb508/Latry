@@ -22,14 +22,25 @@ Window {
             ? window.selectedProfile.callsign : ""
     }
 
+    readonly property bool pagerNodeConnected:
+        ReflectorClient.isConnected
+        && !!window.selectedProfile
+        && ReflectorClient.connectedCallsign.trim().toUpperCase()
+            === window.selectedProfile.callsign.trim().toUpperCase()
+
+    onPagerNodeConnectedChanged: {
+        if (window.pagerNodeConnected) {
+            Qt.callLater(function() {
+                if (window.pagerNodeConnected)
+                    PagerClient.syncNow()
+            })
+        }
+    }
+
     Binding {
         target: PagerClient
         property: "activeTalkgroup"
-
-        value: ReflectorClient.isConnected
-            && window.selectedProfile
-            && ReflectorClient.connectedCallsign.trim().toUpperCase()
-                === window.selectedProfile.callsign.trim().toUpperCase()
+        value: window.pagerNodeConnected
             ? ReflectorClient.selectedTalkgroup : 0
     }
     color: "#f4f7fb"
@@ -535,6 +546,94 @@ Window {
         }
     }
 
+    Binding {
+        target: ReflectorClient
+        property: "pagerOnlyMode"
+        value: saved.pagerOnlyMode
+    }
+
+    property var pagerNewAlarmIds: []
+    property var pagerSilencedAlarmIds: []
+
+    readonly property var pagerAlarmIds: collectPagerAlarms(false)
+    readonly property var pagerRepeatAlarmIds: collectPagerAlarms(true)
+
+    function collectPagerAlarms(requiredOnly) {
+        const ids = []
+        const messages = PagerClient.inbox || []
+
+        for (let i = 0; i < messages.length; ++i) {
+            const m = messages[i]
+            const id = String(m.message_id || "")
+
+            if (!id || m.acknowledged_at)
+                continue
+
+            if (window.pagerSilencedAlarmIds.indexOf(id) >= 0)
+                continue
+
+            if (m.require_ack || (!requiredOnly &&
+                    window.pagerNewAlarmIds.indexOf(id) >= 0))
+                ids.push(id)
+        }
+
+        return ids
+    }
+
+    function silencePagerAlarms() {
+        window.pagerSilencedAlarmIds =
+            window.pagerSilencedAlarmIds.concat(window.pagerAlarmIds)
+
+        window.pagerNewAlarmIds = []
+        PagerClient.silenceAlarm()
+    }
+
+    Connections {
+        target: PagerClient
+
+        function onMessageReceived(message) {
+            const id = String(message.message_id || "")
+
+            if (!id)
+                return
+
+            window.pagerNewAlarmIds =
+                window.pagerNewAlarmIds.concat([id]).slice(-100)
+
+            PagerClient.raiseAlarm(
+                String(message.sender || ""),
+                saved.pagerAlarmSound,
+                saved.pagerAlarmVibration,
+                true)
+
+            if (pagerRepeatTimer.running)
+                pagerRepeatTimer.restart()
+        }
+
+        function onProfileChanged() {
+            window.pagerNewAlarmIds = []
+            window.pagerSilencedAlarmIds = []
+            PagerClient.silenceAlarm()
+        }
+    }
+
+    Timer {
+        id: pagerRepeatTimer
+
+        interval: Math.max(1000, saved.pagerAlarmRepeatSeconds * 1000)
+        repeat: true
+
+        running: saved.pagerAlarmRepeatSeconds > 0
+            && window.pagerRepeatAlarmIds.length > 0
+            && (saved.pagerAlarmSound || saved.pagerAlarmVibration)
+
+        onTriggered: PagerClient.raiseAlarm(
+            "",
+            saved.pagerAlarmSound,
+            saved.pagerAlarmVibration,
+            false)
+    }
+
     Settings {
         id: saved
 
@@ -554,6 +653,12 @@ Window {
         property bool showReflectorUsers: true
         property bool showFrnUsers: false
         property bool liveTranscriptionEnabled: false
+        property bool pagerOnlyMode: false
+        property bool pagerAlarmSound: true
+        property bool pagerAlarmVibration: true
+        property int pagerAlarmRepeatSeconds: 60
+
+
 
         // GEO Tracking - lokalna nastavitev tega telefona
         property string geoTrackingMode: "3600"
@@ -1139,6 +1244,12 @@ Window {
             window.updateTxTimeoutSeconds(saved.txTimeoutSeconds)
             window.updatePttHangTimeMs(saved.pttHangTimeMs)
             window.updateLiveTranscriptionEnabled(saved.liveTranscriptionEnabled)
+
+            if (saved.pagerOnlyMode
+                    && window.selectedProfile
+                    && stackView.depth === 1) {
+                stackView.push(pagerPageComponent)
+            }
         })
     }
 
@@ -1300,6 +1411,27 @@ Window {
 
         PagerPage {
             pager: PagerClient
+            pagerOnlyMode: saved.pagerOnlyMode
+            alarmCount: window.pagerAlarmIds.length
+            alarmSound: saved.pagerAlarmSound
+            alarmVibration: saved.pagerAlarmVibration
+            alarmRepeatSeconds: saved.pagerAlarmRepeatSeconds
+
+            onAlarmSoundRequested: function(enabled) {
+                saved.pagerAlarmSound = enabled
+            }
+            onAlarmVibrationRequested: function(enabled) {
+                saved.pagerAlarmVibration = enabled
+            }
+            onAlarmRepeatRequested: function(seconds) {
+                saved.pagerAlarmRepeatSeconds = seconds
+            }
+            onSilenceAlarmsRequested: window.silencePagerAlarms()
+
+            onPagerOnlyModeRequested: function(enabled) {
+                saved.pagerOnlyMode = enabled
+            }
+
 
             contentPadding: window.contentPadding
             safeAreaTop: window.SafeArea.margins.top

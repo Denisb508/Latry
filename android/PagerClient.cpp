@@ -241,7 +241,7 @@ bool PagerClient::enqueue(const QJsonObject &job, bool priority)
     return true;
 }
 
-void PagerClient::scheduleSync()
+void PagerClient::scheduleSync(bool priority)
 {
     if (m_token.isEmpty())
         return;
@@ -263,7 +263,79 @@ void PagerClient::scheduleSync()
     enqueue({
         {"action", "sync"},
         {"tg", tg}
-    });
+    }, priority);
+}
+
+void PagerClient::raiseAlarm(
+    const QString &sender,
+    bool sound, bool vibration, bool notification)
+{
+#if defined(Q_OS_ANDROID)
+    const QJniObject context =
+        QJniObject::callStaticObjectMethod(
+            "org/qtproject/qt/android/QtNative",
+            "getContext",
+            "()Landroid/content/Context;");
+
+    if (!context.isValid())
+        return;
+
+    QJniObject::callStaticMethod<void>(
+        "yo6say/latry/LatryActivity",
+        "playPagerAlarm",
+        "(Landroid/content/Context;ZZ)V",
+        context.object(),
+        static_cast<jboolean>(sound),
+        static_cast<jboolean>(vibration));
+
+    if (notification) {
+        const auto call = QJniObject::fromString(sender);
+
+        QJniObject::callStaticMethod<void>(
+            "yo6say/latry/LatryActivity",
+            "postPagerNotification",
+            "(Landroid/content/Context;Ljava/lang/String;)V",
+            context.object(),
+            call.object<jstring>());
+    }
+#else
+    Q_UNUSED(sender);
+    Q_UNUSED(sound);
+    Q_UNUSED(vibration);
+    Q_UNUSED(notification);
+#endif
+}
+
+void PagerClient::silenceAlarm()
+{
+#if defined(Q_OS_ANDROID)
+    const QJniObject context =
+        QJniObject::callStaticObjectMethod(
+            "org/qtproject/qt/android/QtNative",
+            "getContext",
+            "()Landroid/content/Context;");
+
+    if (context.isValid()) {
+        QJniObject::callStaticMethod<void>(
+            "yo6say/latry/LatryActivity",
+            "silencePagerAlarm",
+            "(Landroid/content/Context;)V",
+            context.object());
+    }
+#endif
+}
+
+void PagerClient::syncNow()
+{
+    reloadCredential();
+
+    if (m_token.isEmpty())
+        return;
+
+    if (m_verified)
+        scheduleSync(true);
+    else
+        enqueue({{"action", "options"}}, true);
 }
 
 void PagerClient::refresh()
@@ -570,9 +642,9 @@ void PagerClient::applyResult(
 
         setStatus(tr("Pager connected"));
 
+        scheduleSync(true);
         enqueue({{"action", "inbox"}});
         enqueue({{"action", "outbox"}});
-        scheduleSync();
 
     } else if (action == "inbox") {
         const auto messages =

@@ -63,6 +63,7 @@ class ReflectorClient : public QObject
     Q_PROPERTY(QVariantList availableAudioRoutes READ availableAudioRoutes NOTIFY availableAudioRoutesChanged)
     Q_PROPERTY(QString currentAudioRoute READ currentAudioRoute NOTIFY currentAudioRouteChanged)
     Q_PROPERTY(QString preferredAudioRoute READ preferredAudioRoute NOTIFY preferredAudioRouteChanged)
+    Q_PROPERTY(bool pagerOnlyMode READ pagerOnlyMode WRITE setPagerOnlyMode NOTIFY pagerOnlyModeChanged)
     Q_PROPERTY(qreal rxAudioLevelDb READ rxAudioLevelDb NOTIFY rxAudioLevelDbChanged)
     Q_PROPERTY(qreal txAudioLevelDb READ txAudioLevelDb NOTIFY txAudioLevelDbChanged)
     Q_PROPERTY(int txTimeoutSeconds READ txTimeoutSeconds NOTIFY txTimeoutSecondsChanged)
@@ -158,6 +159,7 @@ public:
     QVariantList availableAudioRoutes() const { return m_availableAudioRoutes; }
     QString currentAudioRoute() const { return m_currentAudioRoute; }
     QString preferredAudioRoute() const { return m_preferredAudioRoute; }
+    bool pagerOnlyMode() const { return m_pagerOnlyMode; }
     qreal rxAudioLevelDb() const { return m_rxAudioLevelDb; }
     qreal txAudioLevelDb() const { return m_txAudioLevelDb; }
     int txTimeoutSeconds() const { return m_txTimeoutSeconds; }
@@ -213,6 +215,7 @@ public:
                                                 const QString &monitoredTalkgroups,
                                                 int tgSelectTimeoutSeconds = 30);
     Q_INVOKABLE void setPreferredAudioRoute(const QString &routeId);
+    Q_INVOKABLE void setPagerOnlyMode(bool enabled);
     Q_INVOKABLE void setRxAudioLevelDb(qreal levelDb);
     Q_INVOKABLE void setTxAudioLevelDb(qreal levelDb);
     Q_INVOKABLE void setTxTimeoutSeconds(int seconds);
@@ -371,6 +374,7 @@ signals:
     void availableAudioRoutesChanged();
     void currentAudioRouteChanged();
     void preferredAudioRouteChanged();
+    void pagerOnlyModeChanged();
     void rxAudioLevelDbChanged();
     void txAudioLevelDbChanged();
     void txTimeoutSecondsChanged();
@@ -670,6 +674,7 @@ private:
     QVariantList m_availableAudioRoutes;
     QString m_currentAudioRoute;
     QString m_preferredAudioRoute;
+    bool m_pagerOnlyMode = false;
     qreal m_rxAudioLevelDb = 0.0;
     qreal m_txAudioLevelDb = 0.0;
     bool m_hardwarePttEnabled = false;
