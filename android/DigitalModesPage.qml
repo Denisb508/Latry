@@ -122,6 +122,45 @@ Page {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            visible: tabs.currentIndex === 0
+
+                Button {
+                    Layout.fillWidth: true
+                    text: qsTr("Send packet")
+                    highlighted: true
+
+                    enabled: page.canSend
+                        && sourceCall.acceptableInput
+                        && destinationCall.acceptableInput
+                        && message.text.length > 0
+                        && page.utf8Size(message.text) <= 256
+
+                    onClicked: {
+                        page.forceActiveFocus()
+                        Qt.inputMethod.hide()
+                        const ok = page.reflectorClient.sendAx25Packet(
+                            sourceCall.text, sourceSsid.value,
+                            destinationCall.text, destinationSsid.value,
+                            message.text)
+
+                        page.resultText = ok
+                            ? qsTr("Sending packet...")
+                            : qsTr("Packet transmission rejected")
+                    }
+                }
+
+            Button {
+                visible: Qt.inputMethod.visible
+                text: qsTr("Hide keyboard")
+                onClicked: {
+                    page.forceActiveFocus()
+                    Qt.inputMethod.hide()
+                }
+            }
+        }
+
         ScrollView {
             id: scroll
             Layout.fillWidth: true
@@ -200,7 +239,9 @@ Page {
                         TextArea {
                             id: message
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 115
+                            Layout.preferredHeight: 64
+                            Layout.minimumHeight: 64
+                            Layout.maximumHeight: 64
                             placeholderText: qsTr("Enter packet message")
                             wrapMode: TextEdit.Wrap
                             enabled: !page.transmitting
@@ -210,28 +251,6 @@ Page {
                             text: page.utf8Size(message.text) + " / 256 bytes"
                         }
 
-                        Button {
-                            Layout.fillWidth: true
-                            text: qsTr("Send packet")
-                            highlighted: true
-
-                            enabled: page.canSend
-                                && sourceCall.acceptableInput
-                                && destinationCall.acceptableInput
-                                && message.text.length > 0
-                                && page.utf8Size(message.text) <= 256
-
-                            onClicked: {
-                                const ok = page.reflectorClient.sendAx25Packet(
-                                    sourceCall.text, sourceSsid.value,
-                                    destinationCall.text, destinationSsid.value,
-                                    message.text)
-
-                                page.resultText = ok
-                                    ? qsTr("Sending packet...")
-                                    : qsTr("Packet transmission rejected")
-                            }
-                        }
                     }
                 }
 
