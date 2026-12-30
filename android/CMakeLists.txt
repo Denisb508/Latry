@@ -47,6 +47,8 @@ set(LATRY_CORE_SOURCES
 
 set(LATRY_APP_SOURCES
     main.cpp
+    PagerClient.cpp
+    PagerClient.h
     TrackStore.cpp
     TrackStore.h
     ${LATRY_CORE_SOURCES}

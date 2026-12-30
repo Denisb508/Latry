@@ -20,6 +20,7 @@
 #include <QQmlApplicationEngine>
 #include <QStringList>
 #include "ReflectorClient.h"
+#include "PagerClient.h"
 #include "TrackStore.h"
 #include "AppLaunchMode.h"
 #include "BatteryOptimizationHandler.h"
@@ -89,6 +90,20 @@ int main(int argc, char *argv[])
         // Register the already-created singleton instance so QML uses the same object as JNI.
         qmlRegisterSingletonInstance<ReflectorClient>(
             "SvxlinkReflector.Client", 1, 0, "ReflectorClient", reflectorClient);
+
+        PagerClient *pagerClient = new PagerClient(&app);
+
+        qmlRegisterSingletonInstance<PagerClient>(
+            "SvxlinkReflector.Client", 1, 0,
+            "PagerClient", pagerClient);
+
+        QObject::connect(reflectorClient,
+            &ReflectorClient::portalAccessChanged,
+            pagerClient, &PagerClient::reloadCredential);
+
+        QObject::connect(&app,
+            &QCoreApplication::aboutToQuit,
+            pagerClient, &PagerClient::stop);
 
         SppPttController *sppPttController = new SppPttController(reflectorClient);
         qmlRegisterSingletonInstance<SppPttController>(

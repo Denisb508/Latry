@@ -14,6 +14,24 @@ Window {
     height: 640
     visible: true
     title: qsTr("Latry")
+
+    Binding {
+        target: PagerClient
+        property: "profileCallsign"
+        value: window.selectedProfile
+            ? window.selectedProfile.callsign : ""
+    }
+
+    Binding {
+        target: PagerClient
+        property: "activeTalkgroup"
+
+        value: ReflectorClient.isConnected
+            && window.selectedProfile
+            && ReflectorClient.connectedCallsign.trim().toUpperCase()
+                === window.selectedProfile.callsign.trim().toUpperCase()
+            ? ReflectorClient.selectedTalkgroup : 0
+    }
     color: "#f4f7fb"
 
     property bool geoTrackingEnabled: false
@@ -1240,7 +1258,10 @@ Window {
             onOpenSettingsRequested: stackView.push(settingsPageComponent)
             onOpenAdminRequested: stackView.push(adminPageComponent)
             onOpenMapRequested: stackView.push(mapPageComponent)
+            pagerUnreadCount: PagerClient.unreadCount
+
             onOpenDigitalModesRequested: stackView.push(digitalModesPageComponent)
+            onOpenPagerRequested: stackView.push(pagerPageComponent)
             onOpenProfileSwitcherRequested: quickProfileDialog.open()
             onOpenTalkgroupSwitcherRequested: quickTalkgroupDialog.open()
             onConnectRequested: window.connectSelectedProfile()
@@ -1271,6 +1292,22 @@ Window {
                         saved.talkerWatchVibrationEnabled,
                         saved.talkerWatchNotificationEnabled)
                 }
+        }
+    }
+
+    Component {
+        id: pagerPageComponent
+
+        PagerPage {
+            pager: PagerClient
+
+            contentPadding: window.contentPadding
+            safeAreaTop: window.SafeArea.margins.top
+            safeAreaLeft: window.SafeArea.margins.left
+            safeAreaRight: window.SafeArea.margins.right
+            safeAreaBottom: window.SafeArea.margins.bottom
+
+            onBackRequested: stackView.pop()
         }
     }
 

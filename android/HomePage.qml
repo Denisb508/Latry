@@ -61,6 +61,9 @@ Page {
     signal openAdminRequested()
     signal openMapRequested()
     signal openDigitalModesRequested()
+    signal openPagerRequested()
+
+    property int pagerUnreadCount: 0
     signal openTalkerWatchRequested()
     signal openProfileSwitcherRequested()
     signal openTalkgroupSwitcherRequested()
@@ -2096,10 +2099,28 @@ Page {
                     font.pixelSize: page.uiMetrics.statusFontSize
                 }
 
-                Button {
+                RowLayout {
                     width: parent.width
-                    text: qsTr("Digital Modes")
-                    onClicked: page.openDigitalModesRequested()
+
+                    Button {
+                        Layout.fillWidth: true
+                        text: qsTr("Digital Modes")
+                        onClicked: page.openDigitalModesRequested()
+                    }
+
+                    Button {
+                        objectName: "pagerButton"
+
+                        Layout.fillWidth: true
+
+                        text: page.pagerUnreadCount > 0
+                            ? qsTr("Pager (%1)").arg(page.pagerUnreadCount)
+                            : qsTr("Pager")
+
+                        highlighted: page.pagerUnreadCount > 0
+
+                        onClicked: page.openPagerRequested()
+                    }
                 }
 
 

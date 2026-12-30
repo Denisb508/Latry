@@ -110,6 +110,30 @@ public final class LatryPortalTokenStore {
                 && hasToken(context);
     }
 
+
+    public static String loadTokenForCallsign(
+            Context context, String callsign) {
+
+        if (context == null || callsign == null) {
+            return "";
+        }
+
+        String wanted = callsign.trim();
+
+        SharedPreferences prefs = context.getSharedPreferences(
+                PREFS_NAME,
+                Context.MODE_PRIVATE
+        );
+
+        String stored = prefs.getString(PREF_CALLSIGN, "");
+
+        if (wanted.isEmpty() || !wanted.equalsIgnoreCase(stored)) {
+            return "";
+        }
+
+        return loadToken(context);
+    }
+
     public static boolean saveTokenForCallsign(
             Context context,
             String callsign,

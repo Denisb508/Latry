@@ -53,6 +53,9 @@ class ReflectorClient : public QObject
     Q_PROPERTY(QStringList connectedNodes READ connectedNodes NOTIFY connectedNodesChanged)
     Q_PROPERTY(QString txTimeString READ txTimeString NOTIFY txTimeStringChanged)
     Q_PROPERTY(bool isDisconnected READ isDisconnected NOTIFY connectionStatusChanged)
+    Q_PROPERTY(bool isConnected READ isConnected NOTIFY connectionStatusChanged)
+    Q_PROPERTY(QString connectedCallsign READ connectedCallsign
+               NOTIFY connectionStatusChanged)
     Q_PROPERTY(bool audioReady READ audioReady NOTIFY audioReadyChanged)
     Q_PROPERTY(bool isReceivingAudio READ isReceivingAudio NOTIFY isReceivingAudioChanged)
     Q_PROPERTY(quint32 selectedTalkgroup READ selectedTalkgroup NOTIFY selectedTalkgroupChanged)
@@ -143,6 +146,11 @@ public:
     QStringList connectedNodes() const { return m_connectedNodes; }
     QString txTimeString() const;
     bool isDisconnected() const { return m_state == Disconnected; }
+    bool isConnected() const { return m_state == Connected; }
+
+    QString connectedCallsign() const {
+        return isConnected() ? m_callsign : QString();
+    }
     bool audioReady() const { return m_audioReady; }
     bool isReceivingAudio() const { return m_isReceivingAudio; }
     quint32 selectedTalkgroup() const { return m_talkgroup; }
