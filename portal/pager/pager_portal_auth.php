@@ -117,6 +117,15 @@ function pagerProvisionAdmin(mysqli $db, int $portalId): void
         }
 
         $stmt = $db->prepare("
+            INSERT INTO app_group_members (user_id, group_id)
+            SELECT ?, id FROM app_groups
+            WHERE code='PAGER' AND deleted_at IS NULL
+        ");
+        $stmt->bind_param('i', $appId);
+        $stmt->execute();
+        $stmt->close();
+
+        $stmt = $db->prepare("
             INSERT INTO app_pager_portal_links
                 (portal_user_id, app_user_id, admin_only)
             VALUES (?, ?, 1)
@@ -163,9 +172,15 @@ function pagerFindPortalActor(
     $row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
 
-    return $row
+    $actor = $row
         ? pagerUser($db, (int)$row['app_user_id'])
         : null;
+
+    if ($actor) {
+        $actor['portal_user_id'] = $portalId;
+    }
+
+    return $actor;
 }
 
 function pagerPortalActor(mysqli $db, int $portalId): array

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/pager_api.php';
+require_once __DIR__ . '/pager_portal_auth.php';
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
@@ -77,6 +77,23 @@ $db->query("
     INSERT INTO app_user_controls
         (user_id, tx_prohibit, rx_prohibit)
     VALUES (5,1,1)
+");
+
+
+$db->query("
+    INSERT INTO app_groups (id, code, name, enabled)
+    VALUES (1,'ADMIN','Test admin',1),
+           (2,'PAGER','Test pager',1)
+");
+
+$db->query("
+    INSERT INTO app_group_members (user_id, group_id)
+    SELECT id,2 FROM app_users
+");
+
+$db->query("
+    INSERT INTO app_group_members (user_id, group_id)
+    SELECT id,1 FROM app_users WHERE id IN (1,2,3)
 ");
 
 $a = pagerUser($db, 1);
@@ -589,5 +606,91 @@ expectProblem(
 );
 
 echo "PAGER RECIPIENT STATUS TESTS: PASS\n";
+
+
+// ===== PAGER GROUP ACL TESTS =====
+
+$options = pagerDispatch($db, $d, null, [
+    'action' => 'options'
+]);
+
+check($options['send_tgs'] === [],
+      'Ordinary Pager user has no TX');
+
+check(in_array(32799, $options['receive_tgs']),
+      'Ordinary Pager user retains RX');
+
+expectProblem(403, fn() => pagerSend(
+    $db, $d, request(901, 'cq', 32799, [])
+), 'Ordinary user cannot send CQ');
+
+expectProblem(403, fn() => pagerSend(
+    $db, $d, request(902, 'individual', 32799, ['PAGERTEST-A'])
+), 'Ordinary user cannot send individual message');
+
+$blockedReply = request(903, 'individual', 32799, ['PAGERTEST-A']);
+$blockedReply['reply_to_message_id'] = $originalId;
+
+expectProblem(403, fn() => pagerSend(
+    $db, $d, $blockedReply
+), 'Ordinary user cannot send text reply');
+
+pagerPresence($db, $d, 104, 0);
+
+check(in_array($originalId, array_column(
+    pagerInbox($db, $d, true), 'message_id'
+)), 'Ordinary user receives queued CQ');
+
+pagerAcknowledge($db, $d, $originalId, 'acknowledged');
+
+check(statusDetails($db, $a, $originalId)
+    ['PAGERTEST-D']['status'] === 'acknowledged',
+    'Ordinary user can acknowledge message');
+
+$db->query("
+    INSERT INTO users
+        (id,Username,Password,level,Is_admin,Firstname,lastname,email)
+    VALUES
+        (9001,'TEST-WEB-ADMIN','test-only',0,1,'','','')
+");
+
+$db->query("
+    INSERT INTO app_pager_portal_links
+        (portal_user_id,app_user_id,enabled,admin_only)
+    VALUES (9001,4,1,1)
+");
+
+$web = pagerPortalActor($db, 9001);
+
+check(!pagerAdminTx($db, $d),
+      'Web admin link does not grant mobile TX');
+
+check(pagerAdminTx($db, $web),
+      'Authenticated portal administrator has TX');
+
+$sent = pagerSend($db, $web,
+    request(904, 'individual', 32799, ['PAGERTEST-A'])
+);
+
+check($sent['recipient_count'] === 1,
+      'Portal administrator can send');
+
+$db->query("UPDATE users SET Is_admin=0 WHERE id=9001");
+
+check(!pagerAdminTx($db, $web),
+      'Portal admin revocation blocks TX');
+
+$db->query("
+    DELETE FROM app_group_members
+    WHERE user_id=4 AND group_id=2
+");
+
+check(pagerUser($db, 4) === null,
+      'Removing PAGER membership disables access');
+
+check(!in_array('PAGERTEST-D', pagerOnline($db, $a, 32799)),
+      'Disabled Pager user absent from directory');
+
+echo "PAGER GROUP ACL TESTS: PASS\n";
 
 echo "PAGER FUNCTIONAL TESTS: PASS\n";

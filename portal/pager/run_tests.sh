@@ -12,7 +12,7 @@ CREATE DATABASE \`$LAB\` CHARACTER SET utf8mb4;
 trap 'mysql --no-defaults -u root -e "DROP DATABASE \`$LAB\`;"' EXIT
 
 for TABLE in app_users app_tokens app_user_controls \
-             hidden_tg_permissions Talkgroup users; do
+             hidden_tg_permissions Talkgroup users app_groups app_group_members; do
 
     mysql --no-defaults -u root "$LAB" -e "
         CREATE TABLE \`$TABLE\` LIKE svxportal.\`$TABLE\`;
@@ -20,5 +20,6 @@ for TABLE in app_users app_tokens app_user_controls \
 done
 
 mysql --no-defaults -u root "$LAB" < schema.sql
+mysql --no-defaults -u root "$LAB" < schema_portal.sql
 
 php test_pager.php "$LAB"
