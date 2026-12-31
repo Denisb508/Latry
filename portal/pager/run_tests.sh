@@ -21,5 +21,9 @@ done
 
 mysql --no-defaults -u root "$LAB" < schema.sql
 mysql --no-defaults -u root "$LAB" < schema_portal.sql
+mysql --no-defaults -u root "$LAB" < schema_bridge.sql
+mysql --no-defaults -u root "$LAB" < schema_bridge_outbox.sql
 
 php test_pager.php "$LAB"
+
+php test_bridge_outbox.php "$LAB"

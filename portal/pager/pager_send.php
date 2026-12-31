@@ -14,6 +14,7 @@ class PagerProblem extends RuntimeException
 }
 
 require_once __DIR__ . '/pager_bridge_acl.php';
+require_once __DIR__ . '/pager_bridge_outbox.php';
 
 function pagerSend(
     mysqli $db,
@@ -372,6 +373,11 @@ function pagerSend(
             $stmt->bind_param('si', $replyId, $senderId);
             $stmt->execute();
             $stmt->close();
+        }
+
+        // Bridge-origin messages must never be forwarded again.
+        if ($bridgeId === null && $mode === 'cq') {
+            pagerBridgeQueueOutbound($db, $sender, $messageId);
         }
 
         $db->commit();
