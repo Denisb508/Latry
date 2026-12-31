@@ -1,0 +1,73 @@
+diff --git a/src/svxlink/modules/frn/QsoFrn.cpp b/src/svxlink/modules/frn/QsoFrn.cpp
+index 4a65d6dd..950f2f26 100644
+--- a/src/svxlink/modules/frn/QsoFrn.cpp
++++ b/src/svxlink/modules/frn/QsoFrn.cpp
+@@ -362,6 +362,8 @@ std::string QsoFrn::stateToString(State state)
+       return "RX_CLIENT_LIST_HEADER";
+     case STATE_RX_CLIENT_LIST:
+       return "RX_CLIENT_LIST";
++    case STATE_RX_TEXT_MESSAGE:
++      return "RX_TEXT_MESSAGE";
+     case STATE_RX_LIST:
+       return "RX_LIST";
+     default:
+@@ -690,6 +692,11 @@ int QsoFrn::handleCommand(unsigned char *data, int len)
+       break;
+ 
+     case DT_TEXT_MESSAGE:
++      lines_to_read = -1;
++      cur_item_list.clear();
++      setState(STATE_RX_TEXT_MESSAGE);
++      break;
++
+     case DT_NET_NAMES:
+     case DT_ADMIN_LIST:
+     case DT_ACCESS_LIST:
+@@ -749,6 +756,25 @@ int QsoFrn::handleList(unsigned char *data, int len)
+   {
+     if (state == STATE_RX_CLIENT_LIST)
+       frnClientListReceived(cur_item_list);
++    if (state == STATE_RX_TEXT_MESSAGE)
++    {
++      cout << "FRN TEXT EVENT: rows=" << cur_item_list.size();
++
++      if (cur_item_list.size() == 3 &&
++          cur_item_list[2].size() == 1 &&
++          cur_item_list[2][0] >= 'A' &&
++          cur_item_list[2][0] <= 'Z')
++      {
++        cout << " flag=" << cur_item_list[2];
++      }
++      else
++      {
++        cout << " flag=unknown";
++      }
++
++      cout << endl;
++    }
++
+     frnListReceived(cur_item_list);
+     cur_item_list.clear();
+     lines_to_read = -1;
+@@ -911,6 +937,7 @@ int QsoFrn::onDataReceived(TcpConnection *con, void *data, int len)
+         bytes_read += handleListHeader(p_data, remaining_bytes);
+         break;
+ 
++      case STATE_RX_TEXT_MESSAGE:
+       case STATE_RX_LIST:
+       case STATE_RX_CLIENT_LIST:
+         bytes_read += handleList(p_data, remaining_bytes);
+diff --git a/src/svxlink/modules/frn/QsoFrn.h b/src/svxlink/modules/frn/QsoFrn.h
+index 18f68400..fea5f7c8 100644
+--- a/src/svxlink/modules/frn/QsoFrn.h
++++ b/src/svxlink/modules/frn/QsoFrn.h
+@@ -148,7 +148,8 @@ class QsoFrn
+       STATE_RX_AUDIO,
+       STATE_RX_CLIENT_LIST_HEADER,
+       STATE_RX_CLIENT_LIST,
+-      STATE_RX_LIST
++      STATE_RX_LIST,
++      STATE_RX_TEXT_MESSAGE
+     } State;
+ 
+     typedef enum {
