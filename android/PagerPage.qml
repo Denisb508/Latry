@@ -503,7 +503,7 @@ Page {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "LATRY PAGER"
+                    text: "FRN STAGING"
                     color: "#40deed"
                     font.bold: true
                     font.pixelSize: 17

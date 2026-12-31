@@ -13,7 +13,7 @@ Window {
     width: 360
     height: 640
     visible: true
-    title: qsTr("Latry")
+    title: qsTr("Latry FRN STAGING")
 
     Binding {
         target: PagerClient
