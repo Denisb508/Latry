@@ -23,6 +23,8 @@ class PagerClient final : public QObject
     Q_PROPERTY(QVariantList outbox READ outbox NOTIFY outboxChanged)
     Q_PROPERTY(QVariantList sendTalkgroups READ sendTalkgroups
                NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantList forwardBridges READ forwardBridges
+               NOTIFY optionsChanged)
     Q_PROPERTY(QStringList onlineUsers READ onlineUsers
                NOTIFY onlineUsersChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY statusChanged)
@@ -49,6 +51,7 @@ public:
     QVariantList inbox() const { return m_inbox; }
     QVariantList outbox() const { return m_outbox; }
     QVariantList sendTalkgroups() const { return m_sendTgs; }
+    QVariantList forwardBridges() const { return m_forwardBridges; }
     QStringList onlineUsers() const { return m_onlineUsers; }
 
     QString statusText() const { return m_status; }
@@ -88,6 +91,16 @@ public:
         bool requireDeliveryReceipt,
         bool requireAck,
         const QString &replyToMessageId);
+
+    Q_INVOKABLE bool sendMessageWithBridgeOptions(
+        int tg,
+        const QString &mode,
+        const QString &recipients,
+        const QString &message,
+        bool requireDeliveryReceipt,
+        bool requireAck,
+        const QString &replyToMessageId,
+        bool forwardToBridge);
 
     Q_INVOKABLE void refreshRecipientStatuses(const QString &messageId);
     Q_INVOKABLE void clearRecipientStatuses();
@@ -142,6 +155,7 @@ private:
     QString m_recipientStatusError;
     bool m_recipientStatusBusy = false;
     QVariantList m_sendTgs;
+    QVariantList m_forwardBridges;
     QVariantList m_receiveTgs;
     QStringList m_onlineUsers;
     QSet<QString> m_seen;

@@ -162,6 +162,16 @@ button:disabled{opacity:.5;cursor:not-allowed}
         Zahtevaj potrditev prejema</label>
 </div>
 
+<div id="bridge-forward-area" class="receipt-options" hidden>
+    <label>
+        <input id="forward-to-bridge" type="checkbox" disabled>
+        <span id="bridge-forward-label"></span>
+    </label>
+    <div class="muted">
+        Sporočilo bo vidno vsem uporabnikom izbrane javne sobe.
+    </div>
+</div>
+
 <div class="row" style="margin-top:12px">
     <span class="muted" id="counter">0 / 240</span>
     <button id="send" type="submit"
@@ -200,6 +210,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <script>
 const $ = id => document.getElementById(id);
 const csrf = document.querySelector('meta[name="pager-csrf"]').content;
+const bridgeRoutes = <?= json_encode(
+    $options['forward_bridges'] ?? [],
+    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS |
+    JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+) ?>;
+
 let pendingRequest = null;
 let refreshing = false;
 let sending = false;
@@ -551,8 +567,36 @@ function updateMode() {
         mode === 'group' ? 'OB508A, OB236, OB777' : 'OB508A';
 }
 
+function selectedBridgeRooms() {
+    return bridgeRoutes
+        .filter(route => String(route.tg) === $('tg').value)
+        .map(route => String(route.protocol).toUpperCase()
+            + ' ' + route.source_room);
+}
+
+function updateBridgeForwarding(reset = false) {
+    const rooms = selectedBridgeRooms();
+
+    const available = $('mode').value === 'cq'
+        && replyContext === null
+        && rooms.length > 0;
+
+    const checkbox = $('forward-to-bridge');
+
+    if (reset || !available) {
+        checkbox.checked = false;
+    }
+
+    $('bridge-forward-area').hidden = !available;
+    checkbox.disabled = sending || !available;
+
+    $('bridge-forward-label').textContent =
+        'Posreduj tudi v ' + rooms.join(', ');
+}
+
 function updateComposer() {
     updateMode();
+    updateBridgeForwarding();
 
     for (const id of ['tg','mode','recipients','online-users']) {
         $(id).disabled = sending || replyContext !== null;
@@ -572,8 +616,15 @@ $('cancel-reply').onclick = () => {
     status('Odgovor preklican.');
 };
 
-$('mode').onchange = updateMode;
-$('tg').onchange = () => online(true);
+$('mode').onchange = () => {
+    updateMode();
+    updateBridgeForwarding(true);
+};
+
+$('tg').onchange = () => {
+    updateBridgeForwarding(true);
+    online(true);
+};
 
 $('online-users').onchange = () => {
     const call = $('online-users').value;
@@ -607,13 +658,22 @@ $('send-form').onsubmit = async event => {
         message: $('message').value.trim(),
         require_delivery_receipt: $('delivery-receipt').checked,
         require_ack: $('require-ack').checked,
+        forward_to_bridge: mode === 'cq'
+            && replyContext === null
+            && !$('bridge-forward-area').hidden
+            && $('forward-to-bridge').checked,
         reply_to_message_id: replyContext ? replyContext.id : null,
         recipients: mode === 'cq' ? [] :
             $('recipients').value.split(/[,;\s]+/)
                 .map(s => s.toUpperCase()).filter(Boolean)
     };
 
-    if (mode === 'cq' && !confirm('Pošljem CQ na TG ' + tg + '?')) {
+    const destination = data.forward_to_bridge
+        ? ' in javno sobo ' + selectedBridgeRooms().join(', ')
+        : '';
+
+    if (mode === 'cq' &&
+        !confirm('Pošljem CQ na TG ' + tg + destination + '?')) {
         return;
     }
 
@@ -638,11 +698,14 @@ $('send-form').onsubmit = async event => {
         });
 
         pendingRequest = null;
+        $('forward-to-bridge').checked = false;
         clearReply();
         $('message').value = '';
         $('counter').textContent = '0 / 240';
 
-        status('Poslano. Prejemnikov: ' + result.recipient_count);
+        status('Poslano. Prejemnikov: ' + result.recipient_count
+            + (data.forward_to_bridge
+                ? ' · FRN: dodano v čakalno vrsto.' : ''));
         await refresh();
 
     } catch (e) {

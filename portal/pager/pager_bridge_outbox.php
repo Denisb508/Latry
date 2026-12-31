@@ -51,3 +51,41 @@ function pagerBridgeQueueOutbound(
 
     return $count;
 }
+
+function pagerBridgeOutboundRoutes(
+    mysqli $db,
+    array $actor
+): array {
+    if (!empty($actor['tx_prohibit']) ||
+        !pagerAdminTx($db,$actor)) {
+        return [];
+    }
+
+    $allowed = pagerAllowedTgs($db,$actor['callsign'],true);
+
+    $result = $db->query("
+        SELECT bridge_key,protocol,source_system,source_room,tg
+        FROM app_pager_bridges b
+        WHERE enabled=1
+          AND outbound_enabled=1
+          AND outbound_format_verified=1
+          AND tg NOT IN (100,29321)
+          AND NOT EXISTS (
+              SELECT 1 FROM hidden_tg_permissions h
+              WHERE h.tg=b.tg
+          )
+        ORDER BY tg,bridge_key
+    ");
+
+    $routes = [];
+
+    while ($row = $result->fetch_assoc()) {
+        $row['tg'] = (int)$row['tg'];
+
+        if (in_array($row['tg'],$allowed,true)) {
+            $routes[] = $row;
+        }
+    }
+
+    return $routes;
+}

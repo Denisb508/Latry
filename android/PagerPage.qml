@@ -61,6 +61,33 @@ Page {
         : modeCombo.currentIndex === 2 ? "cq"
         : modeCombo.currentIndex === 1 ? "group" : "individual"
 
+    readonly property string bridgeRoomNames: {
+        const routes = page.pager.forwardBridges || []
+        const names = []
+        for (let i = 0; i < routes.length; ++i) {
+            if (Number(routes[i].tg) === page.selectedTg)
+                names.push(String(routes[i].protocol).toUpperCase()
+                    + " " + String(routes[i].source_room))
+        }
+        return names.join(", ")
+    }
+
+    readonly property bool bridgeForwardAvailable:
+        !page.replying && page.sendMode === "cq"
+        && page.bridgeRoomNames.length > 0
+
+    readonly property bool bridgeForwardSelected:
+        page.bridgeForwardAvailable && bridgeForwardCheck.checked
+
+    function resetBridgeForwarding() {
+        if (bridgeForwardCheck)
+            bridgeForwardCheck.checked = false
+    }
+
+    onSelectedTgChanged: resetBridgeForwarding()
+    onSendModeChanged: resetBridgeForwarding()
+    onBridgeRoomNamesChanged: resetBridgeForwarding()
+
     signal backRequested()
 
     function talkgroupIndex(tg) {
@@ -167,14 +194,15 @@ Page {
         page.forceActiveFocus()
         Qt.inputMethod.hide()
 
-        page.pager.sendMessageWithOptions(
+        page.pager.sendMessageWithBridgeOptions(
             page.selectedTg,
             page.sendMode,
             page.replying ? page.replySender : recipients.text,
             messageInput.text,
             deliveryCheck.checked,
             ackCheck.checked,
-            page.replyToMessageId
+            page.replyToMessageId,
+            page.bridgeForwardSelected
         )
     }
 
@@ -197,12 +225,14 @@ Page {
 
         function onSendFinished(success) {
             if (success) {
+                page.resetBridgeForwarding()
                 messageInput.text = ""
                 page.clearReply()
             }
         }
 
         function onProfileChanged() {
+            page.resetBridgeForwarding()
             page.clearReply()
             recipients.text = ""
             messageInput.text = ""
@@ -437,8 +467,12 @@ Page {
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         contentItem: Label {
-            text: qsTr("Send to all authorized Pager users on TG %1, including offline users?")
-                .arg(page.selectedTg)
+            text: page.bridgeForwardSelected
+                ? qsTr("Send CQ on TG %1 and to public room %2?")
+                    .arg(page.selectedTg).arg(page.bridgeRoomNames)
+                : qsTr("Send to all authorized Pager users on TG %1, including offline users?")
+                    .arg(page.selectedTg)
+            textFormat: Text.PlainText
             wrapMode: Text.WordWrap
         }
 
@@ -784,6 +818,26 @@ Page {
                         Layout.fillWidth: true
                         checked: true
                         text: qsTr("Require acknowledgement")
+                    }
+
+                    CheckBox {
+                        id: bridgeForwardCheck
+                        Layout.fillWidth: true
+                        visible: page.bridgeForwardAvailable
+                        enabled: !page.pager.sendBusy
+                        checked: false
+                        text: qsTr("Forward also to %1")
+                            .arg(page.bridgeRoomNames)
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: page.bridgeForwardAvailable
+                        text: qsTr("The message will be visible to everyone in the public room.")
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 12
+                        color: "#ffc857"
                     }
                 }
 

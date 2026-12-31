@@ -171,6 +171,7 @@ function pagerDispatch(
                     || !pagerAdminTx($db, $actor))
                     ? []
                     : pagerAllowedTgs($db, $actor['callsign'], true),
+                'forward_bridges' => pagerBridgeOutboundRoutes($db, $actor),
                 'receive_tgs' => !empty($actor['rx_prohibit'])
                     ? []
                     : pagerAllowedTgs($db, $actor['callsign']),

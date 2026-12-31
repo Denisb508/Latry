@@ -369,3 +369,27 @@ expectBridgeError(422,
 );
 
 echo "FRN OPT-IN TESTS: PASS\n";
+
+$options = pagerDispatch($db,$a,null,['action'=>'options']);
+
+verify(array_column($options['forward_bridges'],'bridge_key')
+    === ['test-slo','test-oba'],
+    'Admin sees available public bridge routes');
+
+$options = pagerDispatch($db,$b,null,['action'=>'options']);
+
+verify($options['forward_bridges'] === [],
+       'RX-only user cannot see forwarding controls');
+
+$db->query("
+    UPDATE app_pager_bridges SET outbound_enabled=0
+    WHERE bridge_key='test-oba'
+");
+
+$options = pagerDispatch($db,$a,null,['action'=>'options']);
+
+verify(array_column($options['forward_bridges'],'bridge_key')
+    === ['test-slo'],
+    'Disabled bridge disappears from options');
+
+echo "FRN ROUTE OPTIONS TESTS: PASS\n";

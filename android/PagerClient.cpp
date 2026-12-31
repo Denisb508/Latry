@@ -122,6 +122,7 @@ void PagerClient::resetState()
     m_outbox.clear();
     clearRecipientStatuses();
     m_sendTgs.clear();
+    m_forwardBridges.clear();
     m_receiveTgs.clear();
     m_onlineUsers.clear();
     m_seen.clear();
@@ -410,6 +411,21 @@ bool PagerClient::sendMessageWithOptions(
     bool requireAck,
     const QString &replyToMessageId)
 {
+    return sendMessageWithBridgeOptions(
+        tg, mode, recipients, message,
+        requireDeliveryReceipt, requireAck, replyToMessageId, false);
+}
+
+bool PagerClient::sendMessageWithBridgeOptions(
+    int tg,
+    const QString &mode,
+    const QString &recipients,
+    const QString &message,
+    bool requireDeliveryReceipt,
+    bool requireAck,
+    const QString &replyToMessageId,
+    bool forwardToBridge)
+{
     if (m_sendBusy || m_token.isEmpty() || !m_verified)
         return false;
 
@@ -425,6 +441,19 @@ bool PagerClient::sendMessageWithOptions(
         (!validMessageId(replyToMessageId) || mode != "individual")) {
         setStatus(tr("Invalid reply reference"));
         return false;
+    }
+
+    if (forwardToBridge) {
+        const bool available = std::any_of(
+            m_forwardBridges.cbegin(), m_forwardBridges.cend(),
+            [tg](const QVariant &route) {
+                return route.toMap().value("tg").toInt() == tg;
+            });
+
+        if (!available || mode != "cq" || !replyToMessageId.isEmpty()) {
+            setStatus(tr("FRN forwarding unavailable"));
+            return false;
+        }
     }
 
     QStringList targets;
@@ -445,6 +474,7 @@ bool PagerClient::sendMessageWithOptions(
         {"message", message.trimmed()},
         {"require_delivery_receipt", requireDeliveryReceipt},
         {"require_ack", requireAck},
+        {"forward_to_bridge", forwardToBridge},
         {"recipients", QJsonArray::fromStringList(targets)}
     };
 
@@ -655,6 +685,8 @@ void PagerClient::applyResult(
         m_verified = true;
 
         m_sendTgs = result.value("send_tgs").toArray().toVariantList();
+        m_forwardBridges =
+            result.value("forward_bridges").toArray().toVariantList();
         m_receiveTgs = result.value("receive_tgs").toArray().toVariantList();
 
         emit optionsChanged();
@@ -767,8 +799,11 @@ void PagerClient::applyResult(
         m_pendingRequestId.clear();
 
         setSendBusy(false);
-        setStatus(tr("Sent to %1 recipient(s)")
-            .arg(result.value("recipient_count").toInt()));
+        setStatus(job.value("forward_to_bridge").toBool()
+            ? tr("Sent to %1 recipient(s) · FRN queued")
+                .arg(result.value("recipient_count").toInt())
+            : tr("Sent to %1 recipient(s)")
+                .arg(result.value("recipient_count").toInt()));
 
         emit sendFinished(true);
 
