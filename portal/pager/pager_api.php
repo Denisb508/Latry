@@ -167,7 +167,8 @@ function pagerDispatch(
         case 'options':
             return [
                 'callsign' => $actor['callsign'],
-                'send_tgs' => !empty($actor['tx_prohibit'])
+                'send_tgs' => (!empty($actor['tx_prohibit'])
+                    || !pagerAdminTx($db, $actor))
                     ? []
                     : pagerAllowedTgs($db, $actor['callsign'], true),
                 'receive_tgs' => !empty($actor['rx_prohibit'])

@@ -105,6 +105,10 @@ function pagerSend(mysqli $db, array $actor, array $input): array
 
         $sender = pagerUser($db, $senderId);
 
+        if ($sender && isset($actor['portal_user_id'])) {
+            $sender['portal_user_id'] = $actor['portal_user_id'];
+        }
+
         if (!$sender || !pagerCanUseTg($db, $sender, $tg, true)) {
             throw new PagerProblem(403, 'TX not permitted');
         }
