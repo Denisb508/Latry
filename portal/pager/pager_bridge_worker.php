@@ -43,6 +43,7 @@ function pagerBridgeClaimOutbound(
                    m.sender_user_id,
                    m.sender_callsign,
                    m.tg,m.mode,m.body,m.reply_to_message_id,
+                   m.forward_to_bridge,
                    NOT EXISTS (
                        SELECT 1 FROM hidden_tg_permissions h
                        WHERE h.tg=m.tg
@@ -84,6 +85,7 @@ function pagerBridgeClaimOutbound(
             && $sender['callsign'] === $job['sender_callsign']
             && $tg === (int)$bridge['tg']
             && $job['mode'] === 'cq'
+            && (int)$job['forward_to_bridge'] === 1
             && $job['reply_to_message_id'] === null
             && (int)$job['public_tg'] === 1
             && (int)$job['human_origin'] === 1

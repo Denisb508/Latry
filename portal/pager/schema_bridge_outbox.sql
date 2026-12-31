@@ -36,3 +36,8 @@ CREATE TABLE IF NOT EXISTS app_pager_bridge_outbox (
         REFERENCES app_pager_messages(id)
         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE app_pager_messages
+    ADD COLUMN IF NOT EXISTS forward_to_bridge
+        TINYINT(1) NOT NULL DEFAULT 0
+        AFTER require_ack;

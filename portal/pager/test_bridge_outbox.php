@@ -85,15 +85,21 @@ $b = pagerUser($db,9102);
 
 function sendTest(
     mysqli $db, array $actor, int $n, int $tg,
-    string $mode='cq', array $targets=[]
+    string $mode='cq', array $targets=[], ?bool $forward=null
 ): array {
-    $result = pagerSend($db,$actor,[
+    $input = [
         'request_id'=>sprintf('bridge-test-%06d',$n),
         'mode'=>$mode,
         'tg'=>$tg,
         'recipients'=>$targets,
         'message'=>'FRN laboratory test'
-    ]);
+    ];
+
+    if ($forward !== null) {
+        $input['forward_to_bridge'] = $forward;
+    }
+
+    $result = pagerSend($db,$actor,$input);
 
     // Keep repeated laboratory tests outside the rate-limit window.
     $id = (string)$result['message_id'];
@@ -140,15 +146,15 @@ $db->query("
     UPDATE app_pager_bridges SET outbound_format_verified=1
 ");
 
-$r = sendTest($db,$a,3,327);
+$r = sendTest($db,$a,3,327,'cq',[],true);
 verify(destinations($db,$r) === ['test-slo'],
        'TG327 routes only to Slovenija');
 
-$r = sendTest($db,$a,3,327);
+$r = sendTest($db,$a,3,327,'cq',[],true);
 verify($r['duplicate'] && destinations($db,$r) === ['test-slo'],
        'Retry does not duplicate FRN queue');
 
-$r = sendTest($db,$a,4,3276);
+$r = sendTest($db,$a,4,3276,'cq',[],true);
 verify(destinations($db,$r) === ['test-oba'],
        'TG3276 routes only to Obala');
 
@@ -165,7 +171,7 @@ verify(destinations($db,sendTest($db,$a,7,777001)) === [],
 
 $denied = false;
 try {
-    sendTest($db,$b,8,327);
+    sendTest($db,$b,8,327,'cq',[],true);
 } catch (PagerProblem $e) {
     $denied = $e->httpStatus === 403;
 }
@@ -236,7 +242,7 @@ $db->query("
     SELECT 9101,id FROM app_groups WHERE code='ADMIN'
 ");
 
-$r = sendTest($db,$a,9,3276);
+$r = sendTest($db,$a,9,3276,'cq',[],true);
 $job = pagerBridgeClaimOutbound($db,'test-oba');
 
 verify($job !== null && $job['tg'] === 3276,
@@ -269,7 +275,7 @@ $web = pagerFindPortalActor($db,99101);
 verify($web !== null && pagerAdminTx($db,$web),
        'Authenticated web admin has TX');
 
-$r = sendTest($db,$web,10,3276);
+$r = sendTest($db,$web,10,3276,'cq',[],true);
 
 verify(destinations($db,$r) === ['test-oba'],
        'Web admin routes to correct bridge');
@@ -286,3 +292,80 @@ verify((int)$db->query("
        'Both revoked admin jobs cancelled');
 
 echo "FRN WORKER ACL TESTS: PASS\n";
+
+function expectBridgeError(
+    int $status, callable $fn, string $test
+): void {
+    $actual = null;
+
+    try {
+        $fn();
+    } catch (PagerProblem $e) {
+        $actual = $e->httpStatus;
+    }
+
+    verify($actual === $status,$test);
+}
+
+verify(destinations($db,
+    sendTest($db,$a,20,327)
+) === [], 'Legacy client remains Latry-only');
+
+verify(destinations($db,
+    sendTest($db,$a,21,327,'cq',[],false)
+) === [], 'Unchecked FRN checkbox stays private to Latry');
+
+$db->query("
+    UPDATE app_pager_bridges SET outbound_enabled=0
+    WHERE bridge_key='test-slo'
+");
+
+expectBridgeError(422,
+    fn()=>sendTest($db,$a,22,327,'cq',[],true),
+    'Explicit forwarding refused when bridge disabled'
+);
+
+verify((int)$db->query("
+    SELECT COUNT(*) AS n FROM app_pager_messages
+    WHERE sender_user_id=9101
+      AND request_id='bridge-test-000022'
+")->fetch_assoc()['n'] === 0,
+    'Unavailable FRN send rolled back atomically');
+
+$db->query("
+    UPDATE app_pager_bridges
+    SET outbound_enabled=1,outbound_format_verified=0
+    WHERE bridge_key='test-slo'
+");
+
+expectBridgeError(422,
+    fn()=>sendTest($db,$a,23,327,'cq',[],true),
+    'Unverified FRN forwarding refused'
+);
+
+$db->query("
+    UPDATE app_pager_bridges SET outbound_format_verified=1
+    WHERE bridge_key='test-slo'
+");
+
+$r = sendTest($db,$a,24,327,'cq',[],true);
+
+verify(destinations($db,$r) === ['test-slo'],
+       'Explicit FRN selection queues message');
+
+expectBridgeError(409,
+    fn()=>sendTest($db,$a,24,327,'cq',[],false),
+    'Changing forwarding flag on retry rejected'
+);
+
+expectBridgeError(400,
+    fn()=>sendTest($db,$a,25,327,'individual',['BRTEST-RX'],true),
+    'Individual FRN forwarding refused'
+);
+
+expectBridgeError(422,
+    fn()=>sendTest($db,$a,26,777001,'cq',[],true),
+    'Protected TG cannot be explicitly forwarded'
+);
+
+echo "FRN OPT-IN TESTS: PASS\n";

@@ -31,6 +31,16 @@ function pagerSend(
     $deliveryReceipt = $input['require_delivery_receipt'] ?? true;
     $requireAck = $input['require_ack'] ?? false;
 
+    $forwardToBridge = array_key_exists('forward_to_bridge', $input)
+        ? $input['forward_to_bridge'] : false;
+
+    if (!is_bool($forwardToBridge) ||
+        ($forwardToBridge && ($mode !== 'cq' || $bridgeId !== null))) {
+        throw new PagerProblem(400, 'Invalid bridge forwarding option');
+    }
+
+    $forwardToBridge = (int)$forwardToBridge;
+
     if (!is_bool($deliveryReceipt) || !is_bool($requireAck)) {
         throw new PagerProblem(400, 'Invalid receipt options');
     }
@@ -134,7 +144,7 @@ function pagerSend(
         $stmt = $db->prepare("
             SELECT id, tg, mode, body,
                    require_delivery_receipt, require_ack,
-                   reply_to_message_id
+                   forward_to_bridge, reply_to_message_id
             FROM app_pager_messages
             WHERE sender_user_id=? AND request_id=?
         ");
@@ -152,6 +162,7 @@ function pagerSend(
                 $previous['body'] !== $body ||
                 (int)$previous['require_delivery_receipt'] !== $deliveryReceipt ||
                 (int)$previous['require_ack'] !== $requireAck ||
+                (int)$previous['forward_to_bridge'] !== $forwardToBridge ||
                 ($previous['reply_to_message_id'] === null
                     ? null
                     : (string)$previous['reply_to_message_id']) !== $replyId) {
@@ -320,12 +331,12 @@ function pagerSend(
                 (sender_user_id, sender_callsign, tg,
                  mode, body, request_id,
                  require_delivery_receipt, require_ack,
-                 reply_to_message_id, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
+                 forward_to_bridge, reply_to_message_id, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))
         ");
 
         $stmt->bind_param(
-            'isisssiis',
+            'isisssiiis',
             $senderId,
             $callsign,
             $tg,
@@ -334,6 +345,7 @@ function pagerSend(
             $requestId,
             $deliveryReceipt,
             $requireAck,
+            $forwardToBridge,
             $replyId
         );
 
@@ -375,9 +387,9 @@ function pagerSend(
             $stmt->close();
         }
 
-        // Bridge-origin messages must never be forwarded again.
-        if ($bridgeId === null && $mode === 'cq') {
-            pagerBridgeQueueOutbound($db, $sender, $messageId);
+        if ($forwardToBridge === 1 &&
+            pagerBridgeQueueOutbound($db, $sender, $messageId) < 1) {
+            throw new PagerProblem(422, 'FRN forwarding unavailable');
         }
 
         $db->commit();

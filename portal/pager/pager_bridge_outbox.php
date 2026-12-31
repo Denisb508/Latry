@@ -27,6 +27,7 @@ function pagerBridgeQueueOutbound(
         WHERE m.id=?
           AND m.sender_user_id=?
           AND m.mode='cq'
+          AND m.forward_to_bridge=1
           AND m.reply_to_message_id IS NULL
           AND b.enabled=1
           AND b.outbound_enabled=1
