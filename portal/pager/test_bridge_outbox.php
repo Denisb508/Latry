@@ -193,3 +193,96 @@ $count = (int)$db->query("
 verify($count === 2,'Exactly two outbound jobs created');
 
 echo "FRN OUTBOX TESTS: PASS\n";
+
+require_once __DIR__ . '/pager_bridge_worker.php';
+
+$job = pagerBridgeClaimOutbound($db,'test-slo');
+
+verify($job !== null && $job['tg'] === 327,
+       'Correct bridge claim');
+
+verify(pagerBridgeClaimOutbound($db,'test-slo') === null,
+       'Duplicate claim prevented');
+
+verify(!pagerBridgeFinishOutbound(
+    $db,'test-oba',$job['job_id'],$job['claim_token'],'submitted'
+), 'Cross-bridge completion blocked');
+
+verify(pagerBridgeFinishOutbound(
+    $db,'test-slo',$job['job_id'],$job['claim_token'],'submitted'
+), 'Job submitted');
+
+verify(!pagerBridgeFinishOutbound(
+    $db,'test-slo',$job['job_id'],$job['claim_token'],'submitted'
+), 'Duplicate completion prevented');
+
+$db->query("
+    DELETE m FROM app_group_members m
+    JOIN app_groups g ON g.id=m.group_id
+    WHERE m.user_id=9101 AND g.code='ADMIN'
+");
+
+verify(pagerBridgeClaimOutbound($db,'test-oba') === null,
+       'Revoked ADMIN cannot transmit queued message');
+
+verify((int)$db->query("
+    SELECT COUNT(*) AS n FROM app_pager_bridge_outbox
+    WHERE status='cancelled'
+")->fetch_assoc()['n'] === 1,
+       'Unauthorized job cancelled');
+
+$db->query("
+    INSERT INTO app_group_members (user_id,group_id)
+    SELECT 9101,id FROM app_groups WHERE code='ADMIN'
+");
+
+$r = sendTest($db,$a,9,3276);
+$job = pagerBridgeClaimOutbound($db,'test-oba');
+
+verify($job !== null && $job['tg'] === 3276,
+       'Obala job claimed');
+
+verify(pagerBridgeFinishOutbound(
+    $db,'test-oba',$job['job_id'],$job['claim_token'],'uncertain'
+), 'Uncertain result recorded');
+
+verify(pagerBridgeClaimOutbound($db,'test-oba') === null,
+       'Uncertain job not retransmitted');
+
+echo "FRN WORKER TESTS: PASS\n";
+
+$db->query("
+    INSERT INTO users
+        (id,Username,Password,level,Is_admin,Firstname,lastname,email)
+    VALUES
+        (99101,'BRIDGE-WEB-ADMIN','test-only',0,1,'Lab','Admin','')
+");
+
+$db->query("
+    INSERT INTO app_pager_portal_links
+        (portal_user_id,app_user_id,enabled,admin_only)
+    VALUES (99101,9102,1,1)
+");
+
+$web = pagerFindPortalActor($db,99101);
+
+verify($web !== null && pagerAdminTx($db,$web),
+       'Authenticated web admin has TX');
+
+$r = sendTest($db,$web,10,3276);
+
+verify(destinations($db,$r) === ['test-oba'],
+       'Web admin routes to correct bridge');
+
+$db->query("UPDATE users SET Is_admin=0 WHERE id=99101");
+
+verify(pagerBridgeClaimOutbound($db,'test-oba') === null,
+       'Revoked web admin cannot transmit queued message');
+
+verify((int)$db->query("
+    SELECT COUNT(*) AS n FROM app_pager_bridge_outbox
+    WHERE status='cancelled'
+")->fetch_assoc()['n'] === 2,
+       'Both revoked admin jobs cancelled');
+
+echo "FRN WORKER ACL TESTS: PASS\n";
