@@ -13,7 +13,14 @@ class PagerProblem extends RuntimeException
     }
 }
 
-function pagerSend(mysqli $db, array $actor, array $input): array
+require_once __DIR__ . '/pager_bridge_acl.php';
+
+function pagerSend(
+    mysqli $db,
+    array $actor,
+    array $input,
+    ?int $bridgeId = null
+): array
 {
     $tg = $input['tg'] ?? null;
     $mode = $input['mode'] ?? null;
@@ -109,7 +116,16 @@ function pagerSend(mysqli $db, array $actor, array $input): array
             $sender['portal_user_id'] = $actor['portal_user_id'];
         }
 
-        if (!$sender || !pagerCanUseTg($db, $sender, $tg, true)) {
+        $permitted = $sender && (
+            $bridgeId === null
+            ? pagerCanUseTg($db, $sender, $tg, true)
+            : pagerBridgeCanSend(
+                $db, $sender, $bridgeId, $tg,
+                $mode, $replyId, $requireAck
+              )
+        );
+
+        if (!$permitted) {
             throw new PagerProblem(403, 'TX not permitted');
         }
 
